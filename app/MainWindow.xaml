@@ -40,13 +40,13 @@
         <Button Grid.Column="6" Tag="loss" Content="Потери" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
         <Button Grid.Column="7" Tag="score" Content="Оценка" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
       </Grid>
-      <ListView x:Name="List" Grid.Row="1" SelectionMode="Single">
+      <ListView x:Name="List" Grid.Row="1" SelectionMode="Single" DoubleTapped="List_DoubleTapped">
         <ListView.ItemContainerStyle>
           <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
         </ListView.ItemContainerStyle>
         <ListView.ItemTemplate>
           <DataTemplate x:DataType="l:Server">
-            <Grid ColumnSpacing="12">
+            <Grid ColumnSpacing="12" Background="Transparent">
               <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/><ColumnDefinition Width="70"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
               <TextBlock Grid.Column="0" Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               <TextBlock Grid.Column="1" Text="{x:Bind CountryName, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -61,6 +61,6 @@
         </ListView.ItemTemplate>
       </ListView>
     </Grid>
-    <TextBlock Grid.Row="4" Opacity="0.5" Text="Нажмите на заголовок для сортировки. Полоска: чем короче, тем быстрее.  © PsyGioX · LoopDNS"/>
+    <TextBlock Grid.Row="4" Opacity="0.5" Text="Двойной клик по строке — применить. Заголовок — сортировка. Полоска: чем короче, тем быстрее.  © PsyGioX · LoopDNS"/>
   </Grid>
 </Window>

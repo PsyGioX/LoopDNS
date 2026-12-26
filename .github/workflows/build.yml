@@ -13,7 +13,7 @@ name: Сборка LoopDNS
 on:
   push:
     branches: [main, master]
-    tags: ['v*']            # git tag v1.1.1 && git push origin v1.1.1
+    tags: ['v*']            # git tag v1.1.2 && git push origin v1.1.2
   pull_request:
   workflow_dispatch:          # кнопка Run workflow
 

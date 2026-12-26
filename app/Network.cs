@@ -37,6 +37,9 @@ static class Network
     {
         var active = Active();
         if (active.Count == 0) return "Нет активного сетевого адаптера.";
+        // локальный прокси (WARP и похожие) сам управляет DNS и отменяет изменения
+        if (active.Any(id => Static(id).Any(d => IPAddress.TryParse(d, out var a) && IPAddress.IsLoopback(a))))
+            return "DNS управляет локальная программа (например, Cloudflare WARP). Отключите её, выйдите из неё и повторите. Настройки не менялись.";
         log("Сохраняю текущие настройки…");
         var saved = Read();
         saved.AddRange(active.Where(id => saved.All(s => s.Id != id)).Select(id => new Saved(id, Static(id))).ToList());
@@ -46,7 +49,7 @@ static class Network
         log("Меняю DNS…");
         var code = await Elevated(string.Concat(active.Select(id => For(id, $"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses '{ip}'"))));
         Report(active, code, log);
-        return code == 0 && active.All(id => Static(id).Contains(ip.ToString())) ? $"DNS {ip} применён." : "DNS не изменился. Причина выше.";
+        return code == 0 && active.All(id => Static(id).Contains(ip.ToString())) ? $"DNS {ip} применён." : "DNS не изменился: возможно, его сразу вернула другая программа (VPN, антивирус, WARP).";
     }
 
     public static async Task<string> Restore(Action<string> log)

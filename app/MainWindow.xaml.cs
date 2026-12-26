@@ -75,7 +75,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = "LoopDNS 1.1.1 — PsyGioX";
+        Title = "LoopDNS 1.1.2 — PsyGioX";
         // заголовок окна следует теме Windows, остальное WinUI переключает сам
         AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
@@ -198,6 +198,14 @@ public sealed partial class MainWindow : Window
         Start.Content = "Проверить";
         Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = true;
         DispatcherQueue.TryEnqueue(Show);
+    }
+
+    void List_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        // только по строке: двойной клик по пустому месту ничего не применяет
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not Server server) return;
+        List.SelectedItem = server;
+        Apply_Click(sender, e);
     }
 
     async void Apply_Click(object sender, RoutedEventArgs e)
