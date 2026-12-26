@@ -1,6 +1,7 @@
 // © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using static LoopDNS.Loc;
 namespace LoopDNS;
 
@@ -28,6 +29,31 @@ public static class Storage
     }
 
     public static void WriteSettings(IReadOnlyDictionary<string, string> s) => Write(SettingsFile, s.Select(p => $"{p.Key}={p.Value}"));
+
+    static readonly string ResultsFile = Path.Combine(Dir, "results.json");
+
+    public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer);
+    public record Results(DateTime Time, List<Result> Items);
+
+    public static void WriteResults(Results r) => Write(ResultsFile, [JsonSerializer.Serialize(r)]);
+
+    /// null = файла нет или он испорчен; невозможные числа отбрасываются
+    public static Results? ReadResults()
+    {
+        static bool Ok(params double[] v) => v.All(x => double.IsFinite(x) && x >= -1 && x < 1_000_000);
+        try
+        {
+            if (!File.Exists(ResultsFile) || new FileInfo(ResultsFile).Length > 8_000_000) return null;
+            var r = JsonSerializer.Deserialize<Results>(File.ReadAllText(ResultsFile));
+            if (r?.Items == null) return null;
+            return r with
+            {
+                Items = r.Items.Where(x => x?.Key != null && x.Answer is { } a && Ok(a.Avg, a.Jitter, a.Loss)
+                    && (x.Ping is not { } p || Ok(p.Avg, p.Min, p.Max, p.Jitter, p.Loss))).ToList()
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
 
     public record Entry(string Name, string Ip, string Ip2, string Doh);
 

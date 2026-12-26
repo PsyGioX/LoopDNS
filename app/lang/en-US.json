@@ -165,5 +165,6 @@
   "Provider.Unknown": "Could not find out where queries go next.",
   "Provider.Vpn": "If a VPN is on, this shows the VPN’s network.",
   "Rating.Quick": "Quick test",
-  "Status.Refining": "Refining the best: {0:0} of {1}"
+  "Status.Refining": "Refining the best: {0:0} of {1}",
+  "Status.Restored": "Showing results from {0:g}."
 }

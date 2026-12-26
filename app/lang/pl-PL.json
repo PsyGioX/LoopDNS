@@ -165,5 +165,6 @@
   "Provider.Unknown": "Nie udało się ustalić, dokąd trafiają zapytania.",
   "Provider.Vpn": "Jeśli VPN jest włączony, widoczna jest sieć VPN.",
   "Rating.Quick": "Wstępnie",
-  "Status.Refining": "Dokładny test najlepszych: {0:0} z {1}"
+  "Status.Refining": "Dokładny test najlepszych: {0:0} z {1}",
+  "Status.Restored": "Wyniki sprawdzenia z {0:g}."
 }

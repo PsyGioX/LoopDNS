@@ -63,10 +63,45 @@ public sealed partial class MainWindow : Window
         Order.SelectedIndex = 0;
         FillCountries();
         LoadSettings();
+        var restored = LoadResults();
         ready = true;
         Render();
         SelectRemembered();
-        Closed += (_, _) => SaveSettings();
+        if (restored is { } time) Status.Text = T("Status.Restored", time);
+        // выбор записывается сразу, а не только при закрытии окна
+        List.SelectionChanged += (_, _) =>
+        {
+            if (List.SelectedItem is not Server s || s.Key == Setting("selected")) return;
+            settings["selected"] = s.Key;
+            Save(() => Storage.WriteSettings(settings));
+        };
+        Closed += (_, _) => { SaveSettings(); SaveResults(); };
+    }
+
+    DateTime checkedAt;
+
+    DateTime? LoadResults()
+    {
+        if (Storage.ReadResults() is not { } saved) return null;
+        var byKey = new Dictionary<string, Storage.Result>();
+        foreach (var r in saved.Items) byKey.TryAdd(r.Key, r);
+        var found = false;
+        foreach (var s in servers)
+        {
+            if (!byKey.TryGetValue(s.Key, out var r)) continue;
+            (s.UseDoh, s.GamingResult, s.Quick, s.Ping, s.Answer) = (r.Doh, r.Gaming, r.Quick, r.Ping, r.Answer);
+            found = true;
+        }
+        checkedAt = saved.Time;
+        return found ? saved.Time : null;
+    }
+
+    void SaveResults()
+    {
+        var items = servers.Where(s => s.Answer != null)
+            .Select(s => new Storage.Result(s.Key, s.UseDoh, s.Gaming, s.Quick, s.Ping, s.Answer!)).ToList();
+        // пустым списком прошлые результаты не затираем
+        if (items.Count > 0) Save(() => Storage.WriteResults(new(checkedAt, items)));
     }
 
     string Setting(string key) => settings.GetValueOrDefault(key, "");
@@ -173,11 +208,11 @@ public sealed partial class MainWindow : Window
         Save(() => Storage.WriteSettings(settings));
     }
 
-    // сначала тот сервер, что стоит в системе, иначе выбранный в прошлый раз
+    // сначала выбранный в прошлый раз, иначе тот, что стоит в системе
     void SelectRemembered()
     {
         if (List.ItemsSource is not List<Server> items) return;
-        var s = items.FirstOrDefault(x => x.InUse || x.IsCurrent) ?? items.FirstOrDefault(x => x.Key == Setting("selected"));
+        var s = items.FirstOrDefault(x => x.Key == Setting("selected")) ?? items.FirstOrDefault(x => x.InUse || x.IsCurrent);
         if (s == null) return;
         List.SelectedItem = s;
         // прокрутка возможна только после того, как список отрисован
@@ -462,6 +497,8 @@ public sealed partial class MainWindow : Window
         {
             Status.Text = token.IsCancellationRequested ? T("Status.Stopped") : T("Status.Done", DateTime.Now);
             cts = null;
+            checkedAt = DateTime.Now;
+            SaveResults();
             Start.Content = T("Check");
             Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = true;
             Progress.Opacity = 0;
