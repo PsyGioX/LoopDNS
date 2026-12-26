@@ -139,7 +139,7 @@
 
     <Border Grid.Row="3" CornerRadius="8" BorderThickness="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
       <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <Grid x:Name="Header" Padding="16,0,16,0" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
           <Button Grid.Column="1" Tag="name" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
@@ -151,7 +151,11 @@
           <Button Grid.Column="7" Tag="score" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
           <TextBlock x:Name="CensorHeader" Grid.Column="8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </Grid>
-        <ListView x:Name="List" Grid.Row="1" SelectionMode="Single" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
+        <StackPanel Grid.Row="1" Padding="0,6,0,4" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+          <TextBlock x:Name="PinnedTitle" Margin="16,0" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+          <ContentControl x:Name="Pinned" Padding="16,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ContextRequested="Pinned_ContextRequested"/>
+        </StackPanel>
+        <ListView x:Name="List" Grid.Row="2" SelectionMode="Single" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
           <ListView.ItemContainerStyle>
             <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
               <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -159,7 +163,7 @@
             </Style>
           </ListView.ItemContainerStyle>
         </ListView>
-        <TextBlock x:Name="Empty" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <TextBlock x:Name="Empty" Grid.Row="2" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"/>
       </Grid>
     </Border>
 

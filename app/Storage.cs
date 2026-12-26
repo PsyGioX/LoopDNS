@@ -43,7 +43,7 @@ public static class Storage
         static bool Ok(params double[] v) => v.All(x => double.IsFinite(x) && x >= -1 && x < 1_000_000);
         try
         {
-            if (!File.Exists(ResultsFile) || new FileInfo(ResultsFile).Length > 8_000_000) return null;
+            if (!File.Exists(ResultsFile) || new FileInfo(ResultsFile).Length > 32_000_000) return null;
             var r = JsonSerializer.Deserialize<Results>(File.ReadAllText(ResultsFile));
             if (r?.Items == null) return null;
             return r with

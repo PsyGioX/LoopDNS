@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
     [DllImport("user32")] static extern uint GetDpiForWindow(IntPtr hwnd);
 
     static readonly string[] Tags = ["", "gaming", "privacy", "adblock", "family", "security", "favorite"];
-    static readonly string[] SortKeys = ["score", "name", "address", "ping", "speed", "jitter", "loss"];
+    static readonly string[] SortKeys = ["score", "name", "address", "ping", "speed", "jitter", "loss", "favorite"];
     // столько верхних серверов списка проверяет пункт меню за один раз
     const int CensorBatch = 20;
     static readonly string[] GameDomains = ["store.steampowered.com", "epicgames.com", "battle.net", "riotgames.com", "xboxlive.com", "playstation.com"];
@@ -38,6 +38,8 @@ public sealed partial class MainWindow : Window
     const string Profile = "https://github.com/PsyGioX";
 
     readonly List<Server> servers;
+    // закреплённый сервер и строки списка вместе: всё, что сейчас на экране
+    List<Server> shown = [];
     readonly HashSet<string> favorites = Storage.ReadFavorites();
     readonly Dictionary<string, string> settings = Storage.ReadSettings();
     CancellationTokenSource? cts;
@@ -59,7 +61,7 @@ public sealed partial class MainWindow : Window
             .Concat(Storage.ReadCustom().Select(FromEntry)).ToList();
         foreach (var s in servers) s.Favorite = favorites.Contains(s.Key);
         AddNetworkServers();
-        List.ItemTemplate = (DataTemplate)Root.Resources["WideRow"];
+        List.ItemTemplate = Pinned.ContentTemplate = (DataTemplate)Root.Resources["WideRow"];
         Order.SelectedIndex = 0;
         FillCountries();
         LoadSettings();
@@ -91,23 +93,22 @@ public sealed partial class MainWindow : Window
     DateTime? LoadResults()
     {
         if (Storage.ReadResults() is not { } saved) return null;
-        var byKey = new Dictionary<string, Storage.Result>();
-        foreach (var r in saved.Items) byKey.TryAdd(r.Key, r);
+        var byKey = saved.Items.ToLookup(r => r.Key);
         var found = false;
         foreach (var s in servers)
-        {
-            if (!byKey.TryGetValue(s.Key, out var r)) continue;
-            (s.UseDoh, s.GamingResult, s.Quick, s.Ping, s.Answer) = (r.Doh, r.Gaming, r.Quick, r.Ping, r.Answer);
-            found = true;
-        }
+            foreach (var r in byKey[s.Key])
+            {
+                s.Results[(r.Doh, r.Gaming)] = new(r.Ping, r.Answer, r.Quick);
+                found = true;
+            }
         checkedAt = saved.Time;
         return found ? saved.Time : null;
     }
 
     void SaveResults()
     {
-        var items = servers.Where(s => s.Answer != null)
-            .Select(s => new Storage.Result(s.Key, s.UseDoh, s.Gaming, s.Quick, s.Ping, s.Answer!)).ToList();
+        var items = servers.SelectMany(s => s.Results.Select(r =>
+            new Storage.Result(s.Key, r.Key.Doh, r.Key.Gaming, r.Value.Quick, r.Value.Ping, r.Value.Answer))).ToList();
         // пустым списком прошлые результаты не затираем
         if (items.Count > 0) Save(() => Storage.WriteResults(new(checkedAt, items)));
     }
@@ -142,7 +143,7 @@ public sealed partial class MainWindow : Window
         Purpose.Header = T("Purpose");
         Items(Purpose, T("Purpose.Any"), T("Purpose.Gaming"), T("Purpose.Privacy"), T("Purpose.AdBlock"), T("Purpose.Family"), T("Purpose.Security"), T("Purpose.Favorite"));
         Order.Header = T("Sort");
-        Items(Order, T("Sort.Score"), T("Sort.Name"), T("Sort.Address"), T("Sort.Ping"), T("Sort.Speed"), T("Sort.Jitter"), T("Sort.Loss"));
+        Items(Order, T("Sort.Score"), T("Sort.Name"), T("Sort.Address"), T("Sort.Ping"), T("Sort.Speed"), T("Sort.Jitter"), T("Sort.Loss"), T("Sort.Favorite"));
         Country.Header = T("Country");
         Search.Header = T("Search");
         Search.PlaceholderText = T("Search.Hint");
@@ -221,11 +222,11 @@ public sealed partial class MainWindow : Window
         Save(() => Storage.WriteSettings(settings));
     }
 
-    // сначала выбранный в прошлый раз, иначе тот, что стоит в системе
+    // выбранный в прошлый раз; используемый сейчас и так закреплён над списком
     void SelectRemembered()
     {
         if (List.ItemsSource is not List<Server> items) return;
-        var s = items.FirstOrDefault(x => x.Key == Setting("selected")) ?? items.FirstOrDefault(x => x.InUse || x.IsCurrent);
+        var s = items.FirstOrDefault(x => x.Key == Setting("selected"));
         if (s == null) return;
         List.SelectedItem = s;
         // прокрутка возможна только после того, как список отрисован
@@ -253,7 +254,7 @@ public sealed partial class MainWindow : Window
         var narrow = e.NewSize.Width < 960;
         if (narrow == compact) return;
         compact = narrow;
-        List.ItemTemplate = (DataTemplate)Root.Resources[compact ? "CompactRow" : "WideRow"];
+        List.ItemTemplate = Pinned.ContentTemplate = (DataTemplate)Root.Resources[compact ? "CompactRow" : "WideRow"];
         Header.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -299,6 +300,7 @@ public sealed partial class MainWindow : Window
     // отмечаем то, чем пользуетесь сейчас; адреса роутера в список не попадают
     void AddNetworkServers()
     {
+        var old = servers.Where(s => s.IsVirtual).ToDictionary(s => s.Key);
         servers.RemoveAll(s => s.IsVirtual);
         foreach (var s in servers) s.InUse = false;
         var current = Adapters().SelectMany(n => n.GetIPProperties().DnsAddresses)
@@ -323,6 +325,8 @@ public sealed partial class MainWindow : Window
         // DNS провайдера добавляем, только если его ещё нет в списке
         if (dhcp.Count > 0 && !current.Contains(dhcp[0]) && servers.All(s => s.Ip != dhcp[0]))
             servers.Insert(0, new Server("isp", "", dhcp[0], dhcp.ElementAtOrDefault(1) ?? "", "", "isp", true) { Title = () => T("Server.Isp", Owner) });
+        foreach (var s in servers.Where(s => s.IsVirtual))
+            if (old.TryGetValue(s.Key, out var previous)) s.Keep(previous);
     }
 
     async void Provider_Click(object sender, RoutedEventArgs e)
@@ -384,6 +388,12 @@ public sealed partial class MainWindow : Window
         Func<Server, string>? textKey = sortKey switch { "name" => s => s.Name, "address" => s => s.Address, _ => null };
         if (textKey != null)
             return (descending ? view.OrderByDescending(textKey) : view.OrderBy(textKey)).ToList();
+        if (sortKey == "favorite")
+        {
+            // избранные наверху (повторный щелчок переворачивает), внутри групп по оценке
+            var first = descending ? view.OrderBy(s => s.Favorite) : view.OrderByDescending(s => s.Favorite);
+            return first.ThenBy(s => s.Score == null).ThenBy(s => s.Score).ToList();
+        }
         Func<Server, double?> number = sortKey switch
         {
             "ping" => s => s.PingMs,
@@ -431,19 +441,21 @@ public sealed partial class MainWindow : Window
         if (!ready) return;
         var doh = Mode.SelectedIndex == 1;
         var view = Filtered();
-        foreach (var s in view)
-        {
-            // другой протокол или другой набор проверки: старые цифры не годятся
-            if (s.UseDoh != doh || (s.GamingResult is { } g && g != GamingMode)) s.Clear();
-            s.UseDoh = doh;
-            s.Refresh();
-        }
+        // прежние результаты не стираются: каждый режим показывает свои
+        foreach (var s in servers) s.View(doh, GamingMode);
+        foreach (var s in view) s.Refresh();
+        var pinned = servers.FirstOrDefault(s => (s.InUse || s.IsCurrent) && (doh ? s.Doh : s.Ip) != "");
+        pinned?.Refresh();
+        Pinned.Content = pinned;
+        PinnedTitle.Text = pinned != null ? "📌 " + T("Pinned.Title")
+            : routerNote != "" ? "📌 " + T("Summary.Router", routerNote) : "📌 " + T("Pinned.None");
         var selected = List.SelectedItem;
-        var sorted = Sort(view);
+        var sorted = Sort(view.Where(s => s != pinned).ToList());
         List.ItemsSource = sorted;
         if (selected is Server keep && sorted.Contains(keep)) List.SelectedItem = keep;
-        Empty.Visibility = view.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Summary(view);
+        shown = pinned == null ? sorted : [pinned, .. sorted];
+        Empty.Visibility = sorted.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Summary(shown);
     }
 
     void Summary(List<Server> view)
@@ -470,7 +482,7 @@ public sealed partial class MainWindow : Window
     async void Start_Click(object sender, RoutedEventArgs e)
     {
         if (cts != null) { cts.Cancel(); return; }
-        if (List.ItemsSource is List<Server> items) await Check(items.ToList());
+        await Check(shown.ToList());
     }
 
     // full = точные замеры для всех отвечающих серверов, а не только для лучших
@@ -538,7 +550,7 @@ public sealed partial class MainWindow : Window
         Country.SelectedIndex = 0;
         if (!GamingMode) Purpose.SelectedIndex = 0;
         Render();
-        if (List.ItemsSource is List<Server> items) await Check(items.ToList(), true);
+        await Check(shown.ToList(), true);
     }
 
     async void Options_Click(object sender, RoutedEventArgs e)
@@ -615,7 +627,7 @@ public sealed partial class MainWindow : Window
         // повторный выбор пункта останавливает проверку
         if (censorCts != null) { censorCts.Cancel(); return; }
         if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
-        if (List.ItemsSource is not List<Server> shown || shown.Count == 0) return;
+        if (shown.Count == 0) return;
         var items = shown.Take(CensorBatch).ToList();
         var dialog = new ContentDialog
         {
@@ -665,7 +677,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (token.IsCancellationRequested) return;
-                (s.Ping, s.Answer, s.GamingResult, s.Quick) = (ping, answer, gaming, quick);
+                s.Results[(s.UseDoh, gaming)] = new(ping, answer, quick);
                 s.Refresh();
                 Progress.Value = ++count;
                 var minutes = Math.Ceiling(time.Elapsed.TotalMinutes / count * (items.Count - count));
@@ -676,7 +688,7 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    Server? BestShown() => (List.ItemsSource as List<Server>)?.Where(x => x.Works).MinBy(x => x.Score);
+    Server? BestShown() => shown.Where(x => x.Works).MinBy(x => x.Score);
 
     // строка под указателем; null для пустого места
     static Server? RowOf(object source) => source is ListViewItem item ? item.Content as Server : (source as FrameworkElement)?.DataContext as Server;
@@ -695,6 +707,16 @@ public sealed partial class MainWindow : Window
     {
         if (RowOf(e.OriginalSource) is not { } s) return;
         List.SelectedItem = s;
+        ShowMenu(s, List, e);
+    }
+
+    void Pinned_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (Pinned.Content is Server s) ShowMenu(s, Pinned, e);
+    }
+
+    void ShowMenu(Server s, UIElement anchor, ContextRequestedEventArgs e)
+    {
         var menu = new MenuFlyout();
         void Item(string text, Action action, bool enabled = true)
         {
@@ -702,7 +724,7 @@ public sealed partial class MainWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent);
+        Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent && !s.InUse);
         Item(T("Context.CheckOne"), async () => await Check([s]), cts == null);
         Item(T("Context.Details"), async () => await Details(s));
         Item(T("Censor.Title"), () => OpenCensor(s));
@@ -711,7 +733,7 @@ public sealed partial class MainWindow : Window
         Item(T("Context.CopyDoh"), () => Copy(s.Doh), s.Doh != "");
         Item(s.StarTip, () => Toggle(s), !s.IsVirtual);
         if (s.IsCustom) Item(T("Context.Remove"), () => Remove(s), cts == null);
-        if (e.TryGetPosition(List, out var point)) menu.ShowAt(List, new FlyoutShowOptions { Position = point });
+        if (e.TryGetPosition(anchor, out var point)) menu.ShowAt(anchor, new FlyoutShowOptions { Position = point });
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
         e.Handled = true;
     }
@@ -824,7 +846,8 @@ public sealed partial class MainWindow : Window
 
     void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (List.ItemsSource is not List<Server> items || !items.Any(s => s.Answer != null)) { Status.Text = T("Status.CheckFirst"); return; }
+        var items = shown;
+        if (!items.Any(s => s.Answer != null)) { Status.Text = T("Status.CheckFirst"); return; }
         try
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LoopDNS");
@@ -870,9 +893,14 @@ public sealed partial class MainWindow : Window
     // через explorer, чтобы браузер не открылся с правами администратора
     void GitHub_Click(object sender, RoutedEventArgs e)
     {
+        if (!OpenLink(Profile)) Copy(Profile);
+    }
+
+    internal static bool OpenLink(string url)
+    {
         var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        try { Process.Start(explorer, Profile)?.Dispose(); }
-        catch (System.ComponentModel.Win32Exception) { Copy(Profile); }
+        try { Process.Start(explorer, url)?.Dispose(); return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
     async Task Run(string title, Func<Action<string>, Task<string>> action)

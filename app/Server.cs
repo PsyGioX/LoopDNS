@@ -39,15 +39,23 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public string CensorTip => T("Censor.Level." + (Censorship?.Level ?? Censor.Level.Unknown));
     public bool Favorite;
     public bool UseDoh;
-    // результаты: null = ещё не проверяли
-    public Probe.PingStats? Ping;
-    public Probe.DnsStats? Answer;
-    public bool? GamingResult;
+    // результаты хранятся отдельно для каждого протокола и вида проверки, чтобы переключение их не стирало
+    public record Snapshot(Probe.PingStats? Ping, Probe.DnsStats Answer, bool Quick);
+    public Dictionary<(bool Doh, bool Gaming), Snapshot> Results { get; private set; } = [];
+    bool gaming;
+    Snapshot? Current => Results.GetValueOrDefault((UseDoh, gaming));
+    // null = в этом режиме ещё не проверяли
+    public Probe.PingStats? Ping => Current?.Ping;
+    public Probe.DnsStats? Answer => Current?.Answer;
+
+    /// какие результаты показывать
+    public void View(bool doh, bool forGaming) => (UseDoh, gaming) = (doh, forGaming);
+    public void Keep(Server old) => Results = old.Results;
 
     // true = только быстрый отсев: по нескольким запросам оценку не ставим
-    public bool Quick;
+    public bool Quick => Current?.Quick == true;
 
-    public void Clear() { Ping = null; Answer = null; GamingResult = null; Quick = false; }
+    public void Clear() => Results.Remove((UseDoh, gaming));
 
     public bool Works => Answer is { Avg: >= 0 };
     public double? Speed => Works ? Answer!.Avg : null;
@@ -57,7 +65,7 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     bool PingJitter => Gaming && Ping != null;
     public double? Jitter => PingJitter ? Ping!.Jitter : Works ? Answer!.Jitter : null;
     public double? Loss => Answer?.Loss;
-    public bool Gaming => GamingResult == true;
+    public bool Gaming => gaming;
     // перепроверенные серверы всегда выше тех, что прошли только отсев
     public double? Score => !Works ? null
         : Quick ? 10_000_000 + Answer!.Avg

@@ -210,5 +210,10 @@
   "Censor.Category.ads": "reklamy",
   "Censor.BatchText": "Sprawdzone zostaną górne serwery z listy: {0}. Ponowny wybór pozycji menu przerywa test.",
   "Censor.BatchProgress": "Blokady: serwer {0} z {1}",
-  "Censor.BatchDone": "Sprawdzone serwery pod kątem blokad: {0}."
+  "Censor.BatchDone": "Sprawdzone serwery pod kątem blokad: {0}.",
+  "Sort.Favorite": "Najpierw ulubione",
+  "Pinned.Title": "Teraz używany",
+  "Pinned.None": "Używany DNS jest nieznany w tym trybie",
+  "Censor.Help": "Co zrobić: jeśli stronę blokuje DNS, pomoże inny DNS z zieloną kropką lub DoH. Jeśli DNS odpowiada poprawnie, a połączenie jest zrywane, zmiana DNS nie pomoże.",
+  "Censor.NetFreedom": "NetFreedom to inny projekt PsyGioX: otwarte, lokalne narzędzie dające dostęp do otwartego internetu z Rosji, dla Windows i Linux. Omija część blokad po nazwie strony; blokad adresów IP tak się nie ominie."
 }

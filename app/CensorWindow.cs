@@ -14,6 +14,8 @@ sealed class CensorWindow : Window
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("user32")] static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    const string NetFreedom = "https://github.com/PsyGioX/NetFreedom";
+
     readonly Server server;
     readonly Func<Server, Action<int>, CancellationToken, Task> check;
     readonly StackPanel rows = new() { Spacing = 10 };
@@ -37,6 +39,16 @@ sealed class CensorWindow : Window
         panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Censor.Notice"), Opacity = 0.7 });
         panel.Children.Add(start);
         panel.Children.Add(rows);
+
+        // что делать дальше: смена DNS помогает только от блокировки на уровне DNS
+        var about = new StackPanel { Spacing = 6, Padding = new Thickness(0, 12, 0, 0) };
+        about.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Censor.Help"), IsTextSelectionEnabled = true });
+        about.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Censor.NetFreedom"), IsTextSelectionEnabled = true });
+        var link = new HyperlinkButton { Content = "github.com/PsyGioX/NetFreedom" };
+        ToolTipService.SetToolTip(link, NetFreedom);
+        link.Click += (_, _) => { if (!MainWindow.OpenLink(NetFreedom)) link.Content = NetFreedom; };
+        about.Children.Add(link);
+        panel.Children.Add(about);
         Content = new ScrollViewer { Content = panel };
 
         start.Click += async (_, _) => await Start();
