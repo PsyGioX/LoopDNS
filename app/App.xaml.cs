@@ -1,0 +1,9 @@
+// © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+using Microsoft.UI.Xaml;
+namespace LoopDNS;
+public partial class App : Application
+{
+    Window? window;
+    public App() => InitializeComponent();
+    protected override void OnLaunched(LaunchActivatedEventArgs args) => (window = new MainWindow()).Activate();
+}

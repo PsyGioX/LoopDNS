@@ -1,0 +1,12 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+[package]
+name = "loopdns_core"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"

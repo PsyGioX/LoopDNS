@@ -1,0 +1,21 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+name,country,ip,doh,tags
+Cloudflare,Global,1.1.1.1,https://cloudflare-dns.com/dns-query,gaming privacy
+Google,Global,8.8.8.8,https://dns.google/dns-query,gaming
+Quad9,CH,9.9.9.9,https://dns.quad9.net/dns-query,gaming privacy security
+OpenDNS,US,208.67.222.222,https://doh.opendns.com/dns-query,gaming security
+AdGuard,CY,94.140.14.14,https://dns.adguard-dns.com/dns-query,privacy adblock
+Control D,CA,76.76.2.0,https://freedns.controld.com/p0,gaming
+Mullvad,SE,,https://dns.mullvad.net/dns-query,privacy
+DNS.SB,DE,185.222.222.222,https://doh.dns.sb/dns-query,privacy
+Yandex,RU,77.88.8.8,https://common.dot.dns.yandex.net/dns-query,gaming
+AliDNS,CN,223.5.5.5,https://dns.alidns.com/dns-query,gaming
+DNSPod,CN,119.29.29.29,https://doh.pub/dns-query,gaming
+CIRA Shield,CA,149.112.121.10,https://private.canadianshield.cira.ca/dns-query,privacy security
+IIJ,JP,,https://public.dns.iij.jp/dns-query,
+TWNIC,TW,101.101.101.101,https://dns.twnic.tw/dns-query,
+AdGuard Family,CY,94.140.14.15,https://family.adguard-dns.com/dns-query,family adblock
+Cloudflare Family,Global,1.1.1.3,https://family.cloudflare-dns.com/dns-query,family security
+Cloudflare Security,Global,1.1.1.2,https://security.cloudflare-dns.com/dns-query,security gaming
+CleanBrowsing Family,US,185.228.168.168,https://doh.cleanbrowsing.org/doh/family-filter/,family
+Control D Ads,CA,76.76.2.2,https://freedns.controld.com/p2,adblock

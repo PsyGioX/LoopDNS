@@ -1,0 +1,48 @@
+<!-- © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS -->
+<Window x:Class="LoopDNS.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:l="using:LoopDNS">
+  <Window.SystemBackdrop><MicaBackdrop/></Window.SystemBackdrop>
+  <Grid Padding="24" RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <StackPanel Spacing="8">
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <ComboBox x:Name="Mode" SelectedIndex="0" SelectionChanged="Filter"><x:String>Обычный DNS</x:String><x:String>DoH</x:String></ComboBox>
+      <ComboBox x:Name="Country" Width="240" SelectionChanged="Filter"/>
+      <TextBox x:Name="Search" Width="200" PlaceholderText="Название или адрес" TextChanged="Search_Changed"/>
+      <Button x:Name="Start" Content="Проверить" Style="{StaticResource AccentButtonStyle}" Click="Start_Click"/>
+      </StackPanel>
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <ComboBox x:Name="Purpose" Width="240" SelectedIndex="0" SelectionChanged="Filter">
+        <x:String>Любая цель</x:String><x:String>Игры</x:String><x:String>Приватность</x:String><x:String>Без рекламы</x:String><x:String>Семья и дети</x:String><x:String>Защита от угроз</x:String>
+      </ComboBox>
+      <Button Content="Копировать" Click="Copy_Click"/>
+      <Button Content="Применить в Windows" Click="Apply_Click"/>
+      <Button Content="Вернуть как было" Click="Restore_Click"/>
+      <Button Content="Вернуть авто" Click="Reset_Click"/>
+    </StackPanel>
+    </StackPanel>
+    <StackPanel Grid.Row="1">
+      <TextBlock x:Name="Best" Text="Нажмите «Проверить»" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Stats" Opacity="0.7"/>
+    </StackPanel>
+    <ProgressBar x:Name="Progress" Grid.Row="2"/>
+    <ListView x:Name="List" Grid.Row="3" SelectionMode="Single">
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="l:Server">
+          <Grid ColumnSpacing="12" Padding="0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="90"/><ColumnDefinition Width="160"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel><TextBlock Text="{x:Bind Name}" FontWeight="SemiBold"/><TextBlock Text="{x:Bind CountryName}" Opacity="0.6"/></StackPanel>
+            <TextBlock Grid.Column="1" Text="{x:Bind Address, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="2" Text="{x:Bind PingText, Mode=OneWay}"/>
+            <StackPanel Grid.Column="3"><TextBlock Text="{x:Bind SpeedText, Mode=OneWay}"/><TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" Opacity="0.6" TextWrapping="Wrap"/></StackPanel>
+            <ProgressBar Grid.Column="4" Maximum="300" Value="{x:Bind Bar, Mode=OneWay}"/>
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+    <TextBlock Grid.Row="4" Opacity="0.5" Text="Столбцы: адрес, пинг, ответ DNS, задержка (короче — быстрее).  © PsyGioX · LoopDNS"/>
+  </Grid>
+</Window>

@@ -1,0 +1,5 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+core/target/
+app/bin/
+app/obj/
+out/

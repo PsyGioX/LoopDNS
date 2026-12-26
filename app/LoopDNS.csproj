@@ -1,0 +1,22 @@
+<!-- © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <Content Include="..\data\providers.csv" Link="providers.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\data\catalog.csv" Link="catalog.csv" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\data\catalog.csv')" />
+    <Content Include="..\core\target\release\loopdns_core.dll" Link="loopdns_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

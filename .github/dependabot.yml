@@ -1,0 +1,12 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+# Раз в месяц предлагает обновить SHA действий и пакеты NuGet
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
+  - package-ecosystem: nuget
+    directory: /app
+    schedule: { interval: monthly }
+    cooldown: { default-days: 14 }

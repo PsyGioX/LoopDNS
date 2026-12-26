@@ -1,0 +1,133 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+#
+# Как читать: три этапа идут по порядку.
+#   1. catalog — скачивает открытый список DNS (чужие данные, отдельная машина)
+#   2. build   — собирает Rust DLL и приложение
+#   3. attest  — подписывает происхождение архива
+#
+# Действия (uses) закреплены по SHA коммита: тег можно переставить, SHA нельзя.
+
+name: Сборка LoopDNS
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:          # кнопка Run workflow
+
+permissions:
+  contents: read              # по умолчанию только чтение
+
+concurrency:                  # новый push отменяет старую сборку
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalog:
+    name: 1. Список DNS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Скачать и очистить каталог public-dns.info
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://public-dns.info/nameservers.csv -OutFile all.csv
+          $rows = Import-Csv all.csv |
+            Where-Object { $_.ip_address -notmatch ':' -and [double]$_.reliability -ge 0.95 } |
+            ForEach-Object {
+              $n = if ($_.as_org) { $_.as_org } elseif ($_.name) { $_.name } else { $_.ip_address }
+              $clean = { param($s) $s -replace '[,\r\n"]', ' ' }
+              "$(& $clean $n),$(& $clean $_.country_code),$(& $clean $_.ip_address),"
+            }
+          if (-not $rows) { throw 'Каталог пуст' }
+          $rows | Set-Content catalog.csv -Encoding utf8
+          "Серверов в каталоге: $(@($rows).Count)" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Передать каталог на сборку
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog
+          path: catalog.csv
+          retention-days: 1
+
+  build:
+    name: 2. Сборка (Windows x64)
+    needs: catalog
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Получить исходный код
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false    # токен не остаётся на диске
+
+      - name: Установить .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Получить каталог DNS
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: catalog
+          path: data
+
+      - name: Собрать Rust DLL
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/DEPENDENTLOADFLAG:0x800
+        run: |
+          rustc --version
+          cargo build --release --manifest-path core/Cargo.toml
+
+      - name: Восстановить пакеты NuGet
+        run: dotnet restore app/LoopDNS.csproj -p:Platform=x64
+
+      - name: Проверить пакеты на уязвимости
+        shell: pwsh
+        run: |
+          $report = dotnet list app/LoopDNS.csproj package --vulnerable --include-transitive
+          $failed = $LASTEXITCODE -ne 0
+          $report
+          if ($failed -or $report -match 'has the following vulnerable') { throw 'Проверка пакетов не пройдена' }
+
+      - name: Собрать приложение
+        run: dotnet publish app/LoopDNS.csproj -c Release -p:Platform=x64 -o out
+
+      - name: Упаковать и посчитать SHA256
+        shell: pwsh
+        run: |
+          Compress-Archive out/* LoopDNS-win-x64.zip
+          $hash = (Get-FileHash LoopDNS-win-x64.zip).Hash
+          "$hash  LoopDNS-win-x64.zip" | Set-Content SHA256SUMS.txt
+          "### Готово" >> $env:GITHUB_STEP_SUMMARY
+          "SHA256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Выложить результат
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LoopDNS-win-x64
+          path: |
+            LoopDNS-win-x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+  attest:
+    name: 3. Подтверждение происхождения
+    needs: build
+    # только для основной ветки, не для чужих pull request
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write           # нужно для подписи
+      attestations: write
+    steps:
+      - name: Получить архив
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: LoopDNS-win-x64
+
+      - name: Создать аттестацию
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: LoopDNS-win-x64.zip
