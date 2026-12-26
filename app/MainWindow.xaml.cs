@@ -498,7 +498,7 @@ public sealed partial class MainWindow : Window
     async void Apply_Click(object sender, RoutedEventArgs e)
     {
         // кнопка в карточке относится к лучшему серверу, остальное к выбранной строке
-        var s = sender == ApplyBest ? BestShown() : List.SelectedItem as Server ?? BestShown();
+        var s = ReferenceEquals(sender, ApplyBest) ? BestShown() : List.SelectedItem as Server ?? BestShown();
         if (s == null || !IPAddress.TryParse(s.Ip, out var ip)) { Status.Text = "Выберите сервер с IP-адресом."; return; }
         if (s.IsCurrent) { Status.Text = "Этот DNS уже используется."; return; }
         var ips = new List<IPAddress> { ip };

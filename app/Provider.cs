@@ -32,7 +32,7 @@ public static class Provider
             q.Add((byte)label.Length);
             q.AddRange(Encoding.ASCII.GetBytes(label));
         }
-        q.AddRange([0, 0, 1, 0, 1]);
+        q.AddRange(new byte[] { 0, 0, 1, 0, 1 });
         return [.. q];
     }
 
