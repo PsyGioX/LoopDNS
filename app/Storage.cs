@@ -1,6 +1,7 @@
 // © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
 using System.Net;
 using System.Net.Sockets;
+using static LoopDNS.Loc;
 namespace LoopDNS;
 
 /// Избранное и свои серверы. Файлы доступны пользователю, поэтому всё проверяется при чтении.
@@ -36,12 +37,12 @@ public static class Storage
     /// null = всё верно, иначе текст ошибки
     public static string? Validate(Entry e)
     {
-        if (e.Name.Length is 0 or > 60 || e.Name.Contains(',') || e.Name.Any(char.IsControl)) return "Название: от 1 до 60 символов, без запятых.";
-        if (e.Ip == "" && e.Doh == "") return "Укажите IP-адрес или ссылку DoH.";
-        if (e.Ip != "" && !IsIPv4(e.Ip)) return "Основной адрес должен быть IPv4, например 9.9.9.9.";
-        if (e.Ip2 != "" && (e.Ip == "" || !IsIPv4(e.Ip2))) return "Запасной адрес: IPv4, и только вместе с основным.";
+        if (e.Name.Length is 0 or > 60 || e.Name.Contains(',') || e.Name.Any(char.IsControl)) return T("Invalid.Name");
+        if (e.Ip == "" && e.Doh == "") return T("Invalid.Empty");
+        if (e.Ip != "" && !IsIPv4(e.Ip)) return T("Invalid.Ip");
+        if (e.Ip2 != "" && (e.Ip == "" || !IsIPv4(e.Ip2))) return T("Invalid.Ip2");
         if (e.Doh != "" && !(e.Doh.StartsWith("https://") && !e.Doh.Contains(',') && Uri.TryCreate(e.Doh, UriKind.Absolute, out _)))
-            return "Ссылка DoH должна начинаться с https://";
+            return T("Invalid.Doh");
         return null;
     }
 

@@ -33,10 +33,10 @@
       <DataTemplate x:Key="WideRow" x:DataType="l:Server">
         <Grid ColumnSpacing="12" Padding="0,6" Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
-          <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="В избранное" ToolTipService.ToolTip="В избранное"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
+          <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="{x:Bind StarTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StarTip, Mode=OneWay}"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource Muted}"/>
+            <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource Muted}"/>
           </StackPanel>
           <TextBlock Grid.Column="2" Text="{x:Bind Address, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Address, Mode=OneWay}" Style="{StaticResource Cell}"/>
           <TextBlock Grid.Column="3" Text="{x:Bind PingText, Mode=OneWay}" Style="{StaticResource Cell}"/>
@@ -55,10 +55,10 @@
       <DataTemplate x:Key="CompactRow" x:DataType="l:Server">
         <Grid ColumnSpacing="8" Padding="0,8" Background="Transparent">
           <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="В избранное" ToolTipService.ToolTip="В избранное"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
+          <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="{x:Bind StarTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StarTip, Mode=OneWay}"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource Muted}"/>
+            <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{x:Bind Subtitle, Mode=OneWay}" Style="{StaticResource Muted}"/>
             <TextBlock Text="{x:Bind Metrics, Mode=OneWay}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
           </StackPanel>
           <Grid Grid.Column="2">
@@ -75,32 +75,29 @@
     </Grid.RowDefinitions>
 
     <l:WrapPanel x:Name="Toolbar">
-      <ComboBox x:Name="Mode" Header="Режим" Width="150" SelectedIndex="0" SelectionChanged="Filter"><x:String>Обычный DNS</x:String><x:String>DoH</x:String></ComboBox>
-      <ComboBox x:Name="Purpose" Header="Цель" Width="180" SelectedIndex="0" SelectionChanged="Filter">
-        <x:String>Любая цель</x:String><x:String>Игры</x:String><x:String>Приватность</x:String><x:String>Без рекламы</x:String><x:String>Семья и дети</x:String><x:String>Защита от угроз</x:String><x:String>Избранное</x:String>
-      </ComboBox>
-      <ComboBox x:Name="Country" Header="Страна" Width="200" SelectionChanged="Filter"/>
-      <TextBox x:Name="Search" Header="Поиск (Ctrl+F)" Width="200" PlaceholderText="Название или адрес" TextChanged="Search_Changed">
+      <ComboBox x:Name="Mode" Width="150" SelectionChanged="Filter"/>
+      <ComboBox x:Name="Purpose" Width="180" SelectionChanged="Filter"/>
+      <ComboBox x:Name="Country" Width="200" SelectionChanged="Filter"/>
+      <TextBox x:Name="Search" Width="200" TextChanged="Search_Changed">
         <TextBox.KeyboardAccelerators><KeyboardAccelerator Modifiers="Control" Key="F" Invoked="Search_Shortcut"/></TextBox.KeyboardAccelerators>
       </TextBox>
-      <ComboBox x:Name="Order" Header="Сортировка" Width="160" SelectionChanged="Order_Changed">
-        <x:String>По оценке</x:String><x:String>По названию</x:String><x:String>По адресу</x:String><x:String>По пингу</x:String><x:String>По ответу DNS</x:String><x:String>По джиттеру</x:String><x:String>По потерям</x:String>
-      </ComboBox>
-      <Button x:Name="Start" Content="Проверить" Style="{StaticResource AccentButtonStyle}" Click="Start_Click" MinWidth="120">
+      <ComboBox x:Name="Order" Width="160" SelectionChanged="Order_Changed"/>
+      <Button x:Name="Start" Style="{StaticResource AccentButtonStyle}" Click="Start_Click" MinWidth="120">
         <Button.KeyboardAccelerators><KeyboardAccelerator Key="F5"/></Button.KeyboardAccelerators>
       </Button>
-      <Button x:Name="ProviderButton" Content="Мой провайдер" Click="Provider_Click" ToolTipService.ToolTip="Определить провайдера и его DNS. Ваш IP получат сервисы RIPEstat и Akamai."/>
-      <DropDownButton Content="Ещё">
+      <Button x:Name="ProviderButton" Click="Provider_Click"/>
+      <DropDownButton x:Name="More">
         <DropDownButton.Flyout>
           <MenuFlyout Placement="Bottom">
-            <MenuFlyoutItem Text="Добавить свой сервер…" Click="Add_Click"/>
-            <MenuFlyoutItem Text="Сохранить результаты в CSV" Click="Export_Click"/>
-            <MenuFlyoutItem Text="Очистить кэш DNS" Click="Flush_Click"/>
+            <MenuFlyoutItem x:Name="MenuAdd" Click="Add_Click"/>
+            <MenuFlyoutItem x:Name="MenuExport" Click="Export_Click"/>
+            <MenuFlyoutItem x:Name="MenuFlush" Click="Flush_Click"/>
             <MenuFlyoutSeparator/>
-            <MenuFlyoutItem Text="Вернуть DNS как было" Click="Restore_Click"/>
-            <MenuFlyoutItem Text="Вернуть автоматический DNS" Click="Reset_Click"/>
+            <MenuFlyoutItem x:Name="MenuRestore" Click="Restore_Click"/>
+            <MenuFlyoutItem x:Name="MenuReset" Click="Reset_Click"/>
             <MenuFlyoutSeparator/>
-            <MenuFlyoutItem Text="GitHub автора" Click="GitHub_Click"/>
+            <MenuFlyoutSubItem x:Name="LanguageMenu"/>
+            <MenuFlyoutItem x:Name="MenuGitHub" Click="GitHub_Click"/>
           </MenuFlyout>
         </DropDownButton.Flyout>
       </DropDownButton>
@@ -111,22 +108,22 @@
         <TextBlock x:Name="Best" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
         <l:WrapPanel x:Name="Tiles" HorizontalSpacing="24">
           <StackPanel MinWidth="88">
-            <TextBlock Text="Пинг" Style="{StaticResource Muted}"/>
+            <TextBlock x:Name="LabelPing" Style="{StaticResource Muted}"/>
             <TextBlock x:Name="TilePing" Text="—" FontSize="24" FontWeight="SemiBold"/>
           </StackPanel>
           <StackPanel MinWidth="88">
-            <TextBlock Text="Джиттер" Style="{StaticResource Muted}"/>
+            <TextBlock x:Name="LabelJitter" Style="{StaticResource Muted}"/>
             <TextBlock x:Name="TileJitter" Text="—" FontSize="24" FontWeight="SemiBold"/>
           </StackPanel>
           <StackPanel MinWidth="88">
-            <TextBlock Text="Потери" Style="{StaticResource Muted}"/>
+            <TextBlock x:Name="LabelLoss" Style="{StaticResource Muted}"/>
             <TextBlock x:Name="TileLoss" Text="—" FontSize="24" FontWeight="SemiBold"/>
           </StackPanel>
           <StackPanel MinWidth="88">
-            <TextBlock Text="Ответ DNS" Style="{StaticResource Muted}"/>
+            <TextBlock x:Name="LabelSpeed" Style="{StaticResource Muted}"/>
             <TextBlock x:Name="TileSpeed" Text="—" FontSize="24" FontWeight="SemiBold"/>
           </StackPanel>
-          <Button x:Name="ApplyBest" Content="Применить в Windows" Click="Apply_Click"/>
+          <Button x:Name="ApplyBest" Click="Apply_Click"/>
         </l:WrapPanel>
         <TextBlock x:Name="Stats" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
       </StackPanel>
@@ -139,13 +136,13 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <Grid x:Name="Header" Padding="16,0,16,0" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
-          <Button Grid.Column="1" Tag="name" Content="Название" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="2" Tag="address" Content="Адрес" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="3" Tag="ping" Content="Пинг" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="4" Tag="speed" Content="Ответ" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="5" Tag="jitter" Content="Джиттер" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="6" Tag="loss" Content="Потери" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
-          <Button Grid.Column="7" Tag="score" Content="Оценка" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="1" Tag="name" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="2" Tag="address" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="3" Tag="ping" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="4" Tag="speed" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="5" Tag="jitter" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="6" Tag="loss" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <Button Grid.Column="7" Tag="score" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
         </Grid>
         <ListView x:Name="List" Grid.Row="1" SelectionMode="Single" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
           <ListView.ItemContainerStyle>
@@ -155,7 +152,7 @@
             </Style>
           </ListView.ItemContainerStyle>
         </ListView>
-        <TextBlock x:Name="Empty" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" Text="Ничего не найдено. Измените цель, страну или поиск."/>
+        <TextBlock x:Name="Empty" Grid.Row="1" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed"/>
       </Grid>
     </Border>
 

@@ -7,11 +7,12 @@
 | `app/` | Интерфейс и логика (C#, WinUI 3, .NET 10) |
 | `core/` | Замеры пинга, DNS и DoH (Rust DLL) |
 | `launcher/` | Маленький `LoopDNS.exe` в корне программы |
+| `app/lang/` | Переводы, по файлу на язык ([инструкция](DEVELOPERS.md)) |
 | `data/` | Список серверов `providers.csv` |
-| `tools/` | `make_icon.py` рисует значок |
+| `tools/` | `make_icon.py` рисует значок, `check_lang.py` проверяет переводы |
 | `docs/` | Документация |
 
-Основные файлы в `app/`: `MainWindow.xaml(.cs)` — окно, `Probe.cs` — расчёты и оценка, `Network.cs` — изменение DNS, `Provider.cs` — определение провайдера, `Server.cs` — строка таблицы, `Storage.cs` — избранное и свои серверы, `WrapPanel.cs` — перенос элементов.
+Основные файлы в `app/`: `MainWindow.xaml(.cs)` — окно, `Probe.cs` — расчёты и оценка, `Network.cs` — изменение DNS, `Provider.cs` — определение провайдера, `Server.cs` — строка таблицы, `Storage.cs` — избранное и свои серверы, `Loc.cs` — переводы, `WrapPanel.cs` — перенос элементов.
 
 ## Сборка на своём компьютере
 Нужны Windows x64, .NET SDK 10, Rust и Visual Studio Build Tools с компонентом «Разработка классических приложений на C++» (линковщик нужен Rust и запускающему файлу).

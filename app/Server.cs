@@ -1,15 +1,17 @@
 // © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
 using System.ComponentModel;
-using System.Globalization;
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Media;
+using static LoopDNS.Loc;
 namespace LoopDNS;
 
 public sealed class Server(string name, string code, string ip, string ip2, string doh, string tags, bool trusted) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool Trusted => trusted;
-    public string Name => name;
+    // у строк из настроек сети подпись переводится, а name служит постоянным ключом
+    public Func<string>? Title;
+    public string Name => Title?.Invoke() ?? name;
     public string Code => code;
     public string Ip => ip;
     public string Ip2 => ip2;
@@ -22,7 +24,14 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public bool InUse;
     public bool IsPinned => IsVirtual || InUse;
     public string Key => $"{name}|{ip}|{doh}";
-    public string CountryName { get; } = tags is "current" or "isp" ? "Ваша сеть" : tags == "custom" ? "Мои серверы" : Country(code);
+    public string CountryKey { get; } = tags is "current" or "isp" ? "network" : tags == "custom" ? "custom" : code.Length == 2 ? code : "global";
+    public string CountryName => CountryKey switch
+    {
+        "network" => T("Country.Network"),
+        "custom" => T("Country.Custom"),
+        "global" => T("Country.Global"),
+        _ => Loc.Country(CountryKey)
+    };
     public bool Has(string tag) => tag == "" || tags.Split(' ').Contains(tag);
 
     public bool Favorite;
@@ -45,25 +54,21 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     int? Grade => Works ? Probe.Grade(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Math.Max(Loss!.Value, Answer.Loss)) : null;
 
     public string Address => UseDoh ? doh : ip;
-    public string Subtitle => CountryName + (IsCurrent || InUse ? " · используется сейчас" : "");
+    public string Subtitle => CountryName + (IsCurrent || InUse ? " · " + T("Server.InUse") : "");
+    public string StarTip => T(Favorite ? "Favorite.Remove" : "Favorite.Add");
     public string Star => Favorite ? "\uE735" : "\uE734";
-    public string PingText => Answer is null ? "—" : Ping is null ? "нет" : $"{Ping.Avg:0} мс";
-    public string SpeedText => Answer is null ? "—" : Works ? $"{Answer.Avg:0} мс" : "нет";
+    public string PingText => Answer is null ? "—" : Ping is null ? T("Value.No") : T("Value.Ms", Ping.Avg);
+    public string SpeedText => Answer is null ? "—" : Works ? T("Value.Ms", Answer.Avg) : T("Value.No");
     // звёздочка: значение получено по DNS, а не по пингу
     string Mark => Ping is null ? "*" : "";
-    public string JitterText => Jitter is { } j ? $"{j:0} мс{Mark}" : "—";
+    public string JitterText => Jitter is { } j ? T("Value.Ms", j) + Mark : "—";
     public string LossText => Loss is { } l ? $"{l:0}%{Mark}" : "—";
-    public string Rating => Answer is null ? "Не проверен" : Grade switch { 3 => "Отлично", 2 => "Хорошо", 1 => "Средне", 0 => "Слабо", _ => "Не отвечает" };
+    public string Rating => T(Answer is null ? "Rating.Unchecked" : Grade switch { 3 => "Rating.Great", 2 => "Rating.Good", 1 => "Rating.Fair", 0 => "Rating.Weak", _ => "Rating.Dead" });
     public Brush RatingBrush => Answer is null ? Neutral : Grade switch { 3 or 2 => Good, 1 => Fair, _ => Bad };
-    public string Metrics => Answer is null ? Address : $"пинг {PingText}, ответ {SpeedText}, джиттер {JitterText}, потери {LossText}";
+    public string Metrics => Answer is null ? Address : T("Metrics", PingText, SpeedText, JitterText, LossText);
 
     static readonly Brush Good = Solid(0x2E, 0x9E, 0x5B), Fair = Solid(0xC2, 0x7C, 0x0E), Bad = Solid(0xD4, 0x50, 0x4C), Neutral = Solid(0x80, 0x80, 0x80);
     static SolidColorBrush Solid(byte r, byte g, byte b) => new(ColorHelper.FromArgb(255, r, g, b));
 
     public void Refresh() => PropertyChanged?.Invoke(this, new(""));
-    static string Country(string c)
-    {
-        try { return c.Length == 2 ? new RegionInfo(c).DisplayName : "Глобальные"; }
-        catch (ArgumentException) { return c; }
-    }
 }

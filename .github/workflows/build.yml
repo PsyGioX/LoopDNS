@@ -63,6 +63,11 @@ jobs:
         with:
           persist-credentials: false    # токен не остаётся на диске
 
+      - name: Проверить переводы
+        env:
+          PYTHONUTF8: '1'
+        run: python tools/check_lang.py
+
       - name: Установить .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

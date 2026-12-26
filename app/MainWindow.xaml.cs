@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using static LoopDNS.Loc;
 namespace LoopDNS;
 
 public sealed partial class MainWindow : Window
@@ -30,7 +31,8 @@ public sealed partial class MainWindow : Window
     static readonly string[] SortKeys = ["score", "name", "address", "ping", "speed", "jitter", "loss"];
     static readonly string[] GameDomains = ["store.steampowered.com", "epicgames.com", "battle.net", "riotgames.com", "xboxlive.com", "playstation.com"];
     static readonly string[] CommonDomains = ["example.com", "google.com", "wikipedia.org"];
-    const string All = "Все страны";
+    // коды стран в порядке списка; пустая строка = все
+    List<string> countries = [""];
     const string Profile = "https://github.com/PsyGioX";
 
     readonly List<Server> servers;
@@ -43,7 +45,9 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        Loc.Use(Setting("lang"));
         InitializeComponent();
+        ApplyTexts();
         Title = $"LoopDNS {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)} — PsyGioX";
         // заголовок окна следует теме Windows, остальное WinUI переключает сам
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
@@ -73,8 +77,87 @@ public sealed partial class MainWindow : Window
         Order.SelectedIndex = Index("sort", SortKeys.Length);
         sortKey = SortKeys[Order.SelectedIndex];
         descending = Setting("descending") == "1";
-        if (Country.ItemsSource is List<string> countries)
-            Country.SelectedIndex = Math.Max(0, countries.IndexOf(Setting("country")));
+        Country.SelectedIndex = Math.Max(0, countries.IndexOf(Setting("country")));
+    }
+
+    string SelectedCountry => Country.SelectedIndex >= 0 && Country.SelectedIndex < countries.Count ? countries[Country.SelectedIndex] : "";
+
+    // все постоянные подписи окна; вызывается при запуске и при смене языка
+    void ApplyTexts()
+    {
+        static void Items(ComboBox box, params string[] items)
+        {
+            var i = Math.Max(0, box.SelectedIndex);
+            box.Items.Clear();
+            foreach (var item in items) box.Items.Add(item);
+            box.SelectedIndex = i;
+        }
+        Mode.Header = T("Mode");
+        Items(Mode, T("Mode.Plain"), "DoH");
+        Purpose.Header = T("Purpose");
+        Items(Purpose, T("Purpose.Any"), T("Purpose.Gaming"), T("Purpose.Privacy"), T("Purpose.AdBlock"), T("Purpose.Family"), T("Purpose.Security"), T("Purpose.Favorite"));
+        Order.Header = T("Sort");
+        Items(Order, T("Sort.Score"), T("Sort.Name"), T("Sort.Address"), T("Sort.Ping"), T("Sort.Speed"), T("Sort.Jitter"), T("Sort.Loss"));
+        Country.Header = T("Country");
+        Search.Header = T("Search");
+        Search.PlaceholderText = T("Search.Hint");
+        Start.Content = T("Check");
+        ProviderButton.Content = T("MyProvider");
+        ToolTipService.SetToolTip(ProviderButton, T("MyProvider.Tip"));
+        More.Content = T("More");
+        MenuAdd.Text = T("Menu.Add");
+        MenuExport.Text = T("Menu.Export");
+        MenuFlush.Text = T("Menu.Flush");
+        MenuRestore.Text = T("Menu.Restore");
+        MenuReset.Text = T("Menu.Reset");
+        MenuGitHub.Text = T("Menu.GitHub");
+        LabelPing.Text = T("Tile.Ping");
+        LabelJitter.Text = T("Tile.Jitter");
+        LabelLoss.Text = T("Tile.Loss");
+        LabelSpeed.Text = T("Tile.Speed");
+        ApplyBest.Content = T("Apply");
+        foreach (var b in Header.Children.OfType<Button>())
+        {
+            var tag = (string)b.Tag;
+            b.Content = T("Column." + char.ToUpperInvariant(tag[0]) + tag[1..]);
+        }
+        Empty.Text = T("Empty");
+
+        BuildLanguageMenu();
+    }
+
+    void BuildLanguageMenu()
+    {
+        LanguageMenu.Text = T("Menu.Language");
+        LanguageMenu.Items.Clear();
+        foreach (var (code, name) in Loc.Languages.Prepend(("", T("Menu.Language.System"))))
+        {
+            var item = new RadioMenuFlyoutItem { Text = name, GroupName = "language", IsChecked = Setting("lang") == code };
+            // меню перестраивается после щелчка, а не во время него
+            item.Click += (_, _) => DispatcherQueue.TryEnqueue(() => SetLanguage(code));
+            LanguageMenu.Items.Add(item);
+        }
+    }
+
+    void SetLanguage(string code)
+    {
+        // идущая проверка и открытые окна пишут свои тексты: сначала дожидаемся их
+        if (cts != null || busy || dialogOpen)
+        {
+            Status.Text = T("Status.WaitCheck");
+            BuildLanguageMenu();
+            return;
+        }
+        var country = SelectedCountry;
+        settings["lang"] = code;
+        Save(() => Storage.WriteSettings(settings));
+        ready = false;
+        Loc.Use(code);
+        ApplyTexts();
+        FillCountries(country);
+        Status.Text = "";
+        ready = true;
+        Render();
     }
 
     void SaveSettings()
@@ -83,7 +166,7 @@ public sealed partial class MainWindow : Window
         settings["purpose"] = $"{Purpose.SelectedIndex}";
         settings["sort"] = $"{Array.IndexOf(SortKeys, sortKey)}";
         settings["descending"] = descending ? "1" : "0";
-        settings["country"] = Country.SelectedItem as string ?? All;
+        settings["country"] = SelectedCountry;
         if (List.SelectedItem is Server s) settings["selected"] = s.Key;
         Save(() => Storage.WriteSettings(settings));
     }
@@ -161,6 +244,7 @@ public sealed partial class MainWindow : Window
     }).Where(Storage.IsIPv4).Distinct().Select(IPAddress.Parse).ToList();
 
     string providerName = "";
+    string Owner => providerName == "" ? T("Server.Provider") : providerName;
 
     // отмечаем то, чем пользуетесь сейчас; адреса роутера в список не попадают
     void AddNetworkServers()
@@ -171,10 +255,9 @@ public sealed partial class MainWindow : Window
             .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
             .Select(a => a.ToString()).Distinct().ToList();
         var dhcp = DhcpDns().Where(a => !Provider.IsPrivate(a)).Select(a => a.ToString()).ToList();
-        var owner = providerName == "" ? "провайдера" : providerName;
         routerNote = "";
         if (current.Count > 0 && Provider.IsPrivate(IPAddress.Parse(current[0])))
-            routerNote = $"Сейчас DNS выдаёт ваша сеть ({current[0]}).";
+            routerNote = current[0];
         else if (current.Count > 0)
         {
             // известный сервер отмечаем на месте, чтобы не было двух одинаковых строк
@@ -183,24 +266,24 @@ public sealed partial class MainWindow : Window
             if (known != null) known.InUse = true;
             else
             {
-                var name = dhcp.Contains(current[0]) ? $"Текущий DNS (от {owner})" : "Ваш текущий DNS";
-                servers.Insert(0, new Server(name, "", current[0], current.ElementAtOrDefault(1) ?? "", "", "current", true));
+                Func<string> title = dhcp.Contains(current[0]) ? () => T("Server.CurrentFrom", Owner) : () => T("Server.Current");
+                servers.Insert(0, new Server("current", "", current[0], current.ElementAtOrDefault(1) ?? "", "", "current", true) { Title = title });
             }
         }
         // DNS провайдера добавляем, только если его ещё нет в списке
         if (dhcp.Count > 0 && !current.Contains(dhcp[0]) && servers.All(s => s.Ip != dhcp[0]))
-            servers.Insert(0, new Server($"DNS {owner}", "", dhcp[0], dhcp.ElementAtOrDefault(1) ?? "", "", "isp", true));
+            servers.Insert(0, new Server("isp", "", dhcp[0], dhcp.ElementAtOrDefault(1) ?? "", "", "isp", true) { Title = () => T("Server.Isp", Owner) });
     }
 
     async void Provider_Click(object sender, RoutedEventArgs e)
     {
         ProviderButton.IsEnabled = false;
-        Status.Text = "Определяю провайдера…";
+        Status.Text = T("Status.Detecting");
         try
         {
             var dhcp = DhcpDns();
             var report = await Provider.Detect(dhcp.FirstOrDefault());
-            Status.Text = report.You is { } you ? "Провайдер: " + you.Name : "Провайдера определить не удалось.";
+            Status.Text = report.You is { } you ? T("Status.Provider", you.Name) : T("Status.ProviderUnknown");
             if (report.You != null)
             {
                 providerName = report.You.Name;
@@ -209,20 +292,23 @@ public sealed partial class MainWindow : Window
             }
             await Show(new ContentDialog
             {
-                Title = "Мой провайдер", CloseButtonText = "Закрыть",
+                Title = T("MyProvider"), CloseButtonText = T("Close"),
                 Content = new ScrollViewer { Content = new TextBlock { Text = Provider.Describe(report, dhcp), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } }
             });
         }
-        catch (Exception ex) { Status.Text = "Не удалось определить провайдера: " + ex.Message; }
+        catch (Exception ex) { Status.Text = T("Status.ProviderFailed", ex.Message); }
         finally { ProviderButton.IsEnabled = true; }
     }
 
-    void FillCountries()
+    void FillCountries(string? keep = null)
     {
-        var selected = Country.SelectedItem as string;
-        var list = servers.Where(s => !s.IsVirtual).Select(s => s.CountryName).Distinct().Order().Prepend(All).ToList();
-        Country.ItemsSource = list;
-        Country.SelectedIndex = Math.Max(0, list.IndexOf(selected ?? All));
+        var selected = keep ?? SelectedCountry;
+        var byName = StringComparer.Create(System.Globalization.CultureInfo.CurrentUICulture, true);
+        var list = servers.Where(s => !s.IsVirtual).DistinctBy(s => s.CountryKey)
+            .Select(s => (Key: s.CountryKey, Name: s.CountryName)).OrderBy(c => c.Name, byName).ToList();
+        countries = list.Select(c => c.Key).Prepend("").ToList();
+        Country.ItemsSource = list.Select(c => c.Name).Prepend(T("Country.All")).ToList();
+        Country.SelectedIndex = Math.Max(0, countries.IndexOf(selected));
     }
 
     bool GamingMode => Tags[Purpose.SelectedIndex] == "gaming";
@@ -230,11 +316,11 @@ public sealed partial class MainWindow : Window
     List<Server> Filtered()
     {
         var doh = Mode.SelectedIndex == 1;
-        var country = Country.SelectedItem as string ?? All;
+        var country = SelectedCountry;
         var q = Search.Text.Trim();
         var tag = Tags[Purpose.SelectedIndex];
         return servers.Where(s => (doh ? s.Doh : s.Ip) != ""
-            && (s.IsPinned || ((tag == "favorite" ? s.Favorite : s.Has(tag)) && (country == All || s.CountryName == country)))
+            && (s.IsPinned || ((tag == "favorite" ? s.Favorite : s.Has(tag)) && (country == "" || s.CountryKey == country)))
             && (s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || (doh ? s.Doh : s.Ip).Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
@@ -272,7 +358,9 @@ public sealed partial class MainWindow : Window
 
     void Order_Changed(object sender, SelectionChangedEventArgs e)
     {
-        var key = SortKeys[Math.Max(0, Order.SelectedIndex)];
+        // пока меняются подписи, список на миг пуст
+        if (!ready || Order.SelectedIndex < 0) return;
+        var key = SortKeys[Order.SelectedIndex];
         if (key == sortKey) return;
         sortKey = key;
         descending = false;
@@ -312,20 +400,20 @@ public sealed partial class MainWindow : Window
     {
         var good = view.Where(s => s.Works).OrderBy(s => s.Score).ToList();
         var best = good.FirstOrDefault();
-        Best.Text = best != null ? $"Лучший: {best.Name}. {best.Rating}"
-            : GamingMode ? "Нажмите «Проверить»: измерим пинг, джиттер и потери" : "Нажмите «Проверить», чтобы найти быстрый DNS";
+        Best.Text = best != null ? T("Summary.Best", best.Name, best.Rating)
+            : GamingMode ? T("Summary.StartGaming") : T("Summary.Start");
         TilePing.Text = best?.PingText ?? "—";
         TileJitter.Text = best?.JitterText ?? "—";
         TileLoss.Text = best?.LossText ?? "—";
         TileSpeed.Text = best?.SpeedText ?? "—";
         ApplyBest.IsEnabled = best != null;
-        var text = $"Серверов: {view.Count}. Ответили: {good.Count}.";
+        var text = T("Summary.Counts", view.Count, good.Count);
         var mine = good.FirstOrDefault(s => s.IsCurrent || s.InUse);
         if (mine != null && best != null && best != mine && mine.Speed > best.Speed)
-            text += $" Лучший отвечает на {mine.Speed - best.Speed:0} мс быстрее вашего текущего.";
-        if (good.Any(s => s.Ping == null)) text += " * — пинг закрыт, значение измерено по DNS-запросам.";
-        if (GamingMode) text += " Цифры относятся к DNS-серверу, а не к игровому матчу.";
-        if (routerNote != "") text += " " + routerNote;
+            text += " " + T("Summary.Faster", mine.Speed - best.Speed);
+        if (good.Any(s => s.Ping == null)) text += " " + T("Summary.NoPing");
+        if (GamingMode) text += " " + T("Summary.Gaming");
+        if (routerNote != "") text += " " + T("Summary.Router", routerNote);
         Stats.Text = text;
     }
 
@@ -342,7 +430,7 @@ public sealed partial class MainWindow : Window
         var token = source.Token;
         var gaming = GamingMode;
         var domains = gaming ? GameDomains : CommonDomains;
-        Start.Content = "Стоп";
+        Start.Content = T("Stop");
         Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = false;
         Progress.Opacity = 1;
         Progress.Maximum = items.Count;
@@ -366,18 +454,18 @@ public sealed partial class MainWindow : Window
                     (s.Ping, s.Answer, s.GamingResult) = (ping, answer, gaming);
                     s.Refresh();
                     Progress.Value++;
-                    Status.Text = $"Проверено {Progress.Value:0} из {items.Count}";
+                    Status.Text = T("Status.Progress", Progress.Value, items.Count);
                 });
             });
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is DllNotFoundException or AggregateException) { Status.Text = "Проверка не удалась: " + ex.Message; }
+        catch (Exception ex) when (ex is DllNotFoundException or AggregateException) { Status.Text = T("Status.CheckFailed", ex.Message); }
         // ждём, пока очередь интерфейса примет последние результаты
         DispatcherQueue.TryEnqueue(() =>
         {
-            Status.Text = token.IsCancellationRequested ? "Проверка остановлена." : $"Проверка завершена: {DateTime.Now:HH:mm}.";
+            Status.Text = token.IsCancellationRequested ? T("Status.Stopped") : T("Status.Done", DateTime.Now);
             cts = null;
-            Start.Content = "Проверить";
+            Start.Content = T("Check");
             Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = true;
             Progress.Opacity = 0;
             Render();
@@ -410,14 +498,14 @@ public sealed partial class MainWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Item("Применить в Windows", () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent);
-        Item("Проверить только этот", async () => await Check([s]), cts == null);
-        Item("Подробности", async () => await Details(s));
+        Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent);
+        Item(T("Context.CheckOne"), async () => await Check([s]), cts == null);
+        Item(T("Context.Details"), async () => await Details(s));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Копировать IP", () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
-        Item("Копировать ссылку DoH", () => Copy(s.Doh), s.Doh != "");
-        Item(s.Favorite ? "Убрать из избранного" : "В избранное", () => Toggle(s), !s.IsVirtual);
-        if (s.IsCustom) Item("Удалить сервер", () => Remove(s), cts == null);
+        Item(T("Context.CopyIp"), () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
+        Item(T("Context.CopyDoh"), () => Copy(s.Doh), s.Doh != "");
+        Item(s.StarTip, () => Toggle(s), !s.IsVirtual);
+        if (s.IsCustom) Item(T("Context.Remove"), () => Remove(s), cts == null);
         if (e.TryGetPosition(List, out var point)) menu.ShowAt(List, new FlyoutShowOptions { Position = point });
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
         e.Handled = true;
@@ -428,7 +516,7 @@ public sealed partial class MainWindow : Window
         var data = new DataPackage();
         data.SetText(text);
         Clipboard.SetContent(data);
-        Status.Text = "Скопировано: " + text;
+        Status.Text = T("Status.Copied", text);
     }
 
     void Star_Click(object sender, RoutedEventArgs e)
@@ -447,7 +535,7 @@ public sealed partial class MainWindow : Window
     void Save(Action write)
     {
         try { write(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = "Не удалось сохранить: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = T("Status.SaveFailed", ex.Message); }
     }
 
     // WinUI разрешает только один диалог одновременно
@@ -462,41 +550,41 @@ public sealed partial class MainWindow : Window
 
     async Task Details(Server s)
     {
-        var lines = new List<string> { $"Адрес: {(s.Ip == "" ? "нет" : s.Ip)}" };
-        if (s.Ip2 != "") lines.Add($"Запасной: {s.Ip2}");
+        var lines = new List<string> { T("Details.Address", s.Ip == "" ? T("Value.No") : s.Ip) };
+        if (s.Ip2 != "") lines.Add(T("Details.Secondary", s.Ip2));
         if (s.Doh != "") lines.Add($"DoH: {s.Doh}");
         lines.Add("");
-        if (s.Answer == null) lines.Add("Сервер ещё не проверен.");
+        if (s.Answer == null) lines.Add(T("Details.Unchecked"));
         else
         {
             lines.Add(s.Ping is { } p
-                ? $"Пинг: {p.Avg:0} мс (от {p.Min:0} до {p.Max:0})\nДжиттер пинга: {p.Jitter:0.0} мс\nПотери пакетов: {p.Loss:0}%"
-                : "Пинг: сервер не отвечает на ICMP.");
-            lines.Add(s.Works ? $"Ответ DNS: {s.Answer.Avg:0} мс\nДжиттер ответов: {s.Answer.Jitter:0.0} мс\nЗапросы без ответа: {s.Answer.Loss:0}%" : "DNS-запросы остались без ответа.");
-            lines.Add($"Оценка: {s.Rating}" + (s.Gaming ? " (для игр)" : ""));
+                ? string.Join("\n", T("Details.Ping", p.Avg, p.Min, p.Max), T("Details.PingJitter", p.Jitter), T("Details.PacketLoss", p.Loss))
+                : T("Details.NoPing"));
+            lines.Add(s.Works ? string.Join("\n", T("Details.Answer", s.Answer.Avg), T("Details.AnswerJitter", s.Answer.Jitter), T("Details.Unanswered", s.Answer.Loss)) : T("Details.NoAnswer"));
+            lines.Add(T("Details.Score", s.Rating) + (s.Gaming ? " " + T("Details.ForGaming") : ""));
         }
         await Show(new ContentDialog
         {
-            Title = s.Name, CloseButtonText = "Закрыть",
+            Title = s.Name, CloseButtonText = T("Close"),
             Content = new ScrollViewer { Content = new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } }
         });
     }
 
     async void Add_Click(object sender, RoutedEventArgs e)
     {
-        if (cts != null) { Status.Text = "Дождитесь конца проверки или остановите её."; return; }
+        if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
         TextBox Box(string header, string hint) => new() { Header = header, PlaceholderText = hint };
-        var name = Box("Название", "Мой DNS");
-        var ip = Box("Основной IPv4", "9.9.9.9");
-        var ip2 = Box("Запасной IPv4 (необязательно)", "149.112.112.112");
-        var doh = Box("Ссылка DoH (необязательно)", "https://dns.example.com/dns-query");
+        var name = Box(T("Add.Name"), T("Add.NameHint"));
+        var ip = Box(T("Add.Ip"), "9.9.9.9");
+        var ip2 = Box(T("Add.Ip2"), "149.112.112.112");
+        var doh = Box(T("Add.Doh"), "https://dns.example.com/dns-query");
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 8 };
         foreach (var c in new UIElement[] { name, ip, ip2, doh, error }) panel.Children.Add(c);
         var dialog = new ContentDialog
         {
-            Title = "Свой сервер", Content = new ScrollViewer { Content = panel },
-            PrimaryButtonText = "Добавить", CloseButtonText = "Отмена", DefaultButton = ContentDialogButton.Primary
+            Title = T("Add.Title"), Content = new ScrollViewer { Content = panel },
+            PrimaryButtonText = T("Add.Button"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary
         };
         Storage.Entry Read() => new(name.Text.Trim(), ip.Text.Trim(), ip2.Text.Trim(), doh.Text.Trim());
         dialog.PrimaryButtonClick += (_, args) =>
@@ -531,46 +619,48 @@ public sealed partial class MainWindow : Window
 
     void Export_Click(object sender, RoutedEventArgs e)
     {
-        if (List.ItemsSource is not List<Server> items || !items.Any(s => s.Answer != null)) { Status.Text = "Сначала проверьте серверы."; return; }
+        if (List.ItemsSource is not List<Server> items || !items.Any(s => s.Answer != null)) { Status.Text = T("Status.CheckFirst"); return; }
         try
         {
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "LoopDNS");
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, $"results-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
+            // Excel ждёт разделитель из региональных настроек Windows
+            var separator = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ListSeparator;
             var rows = items.Where(s => s.Answer != null)
-                .Select(s => string.Join(";", new[] { s.Name, s.CountryName, s.Address, s.PingText, s.SpeedText, s.JitterText, s.LossText, s.Rating }.Select(Probe.Csv)))
-                .Prepend("Название;Страна;Адрес;Пинг;Ответ DNS;Джиттер;Потери;Оценка");
-            // с BOM, чтобы Excel правильно прочитал кириллицу
+                .Select(s => string.Join(separator, new[] { s.Name, s.CountryName, s.Address, s.PingText, s.SpeedText, s.JitterText, s.LossText, s.Rating }.Select(Probe.Csv)))
+                .Prepend(T("Csv.Header").Replace(";", separator));
+            // с BOM, чтобы Excel правильно прочитал буквы любого языка
             File.WriteAllLines(path, rows, new UTF8Encoding(true));
-            Status.Text = "Сохранено: " + path;
+            Status.Text = T("Status.Saved", path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = "Не удалось сохранить: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Status.Text = T("Status.SaveFailed", ex.Message); }
     }
 
     async void Apply_Click(object sender, RoutedEventArgs e)
     {
         // кнопка в карточке относится к лучшему серверу, остальное к выбранной строке
         var s = ReferenceEquals(sender, ApplyBest) ? BestShown() : List.SelectedItem as Server ?? BestShown();
-        if (s == null || !IPAddress.TryParse(s.Ip, out var ip)) { Status.Text = "Выберите сервер с IP-адресом."; return; }
-        if (s.IsCurrent) { Status.Text = "Этот DNS уже используется."; return; }
+        if (s == null || !IPAddress.TryParse(s.Ip, out var ip)) { Status.Text = T("Status.PickServer"); return; }
+        if (s.IsCurrent) { Status.Text = T("Status.AlreadyUsed"); return; }
         var ips = new List<IPAddress> { ip };
         if (IPAddress.TryParse(s.Ip2, out var second)) ips.Add(second);
         var dialog = new ContentDialog
         {
-            Title = $"Применить {s.Name} ({string.Join(", ", ips)})?",
-            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = s.Trusted ? "Текущие настройки будут сохранены." : "Внимание: это непроверенный сервер. Его владелец увидит ваши запросы и может подменять ответы." },
-            PrimaryButtonText = "Применить", CloseButtonText = "Отмена", DefaultButton = ContentDialogButton.Close
+            Title = T("Confirm.Title", s.Name, string.Join(", ", ips)),
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = s.Trusted ? T("Confirm.Trusted") : T("Confirm.Untrusted") },
+            PrimaryButtonText = T("Confirm.Apply"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Close
         };
         if (await Show(dialog) != ContentDialogResult.Primary) return;
         // запоминаем выбор сразу: при одинаковых адресах отметится именно этот сервер
         settings["applied"] = settings["selected"] = s.Key;
         Save(() => Storage.WriteSettings(settings));
-        await Run("Применение DNS", log => Network.Apply(ips, log));
+        await Run(T("Run.Apply"), log => Network.Apply(ips, log));
     }
 
-    async void Restore_Click(object sender, RoutedEventArgs e) => await Run("Возврат настроек", Network.Restore);
-    async void Reset_Click(object sender, RoutedEventArgs e) => await Run("Автоматический DNS", Network.Auto);
-    async void Flush_Click(object sender, RoutedEventArgs e) => await Run("Очистка кэша DNS", Network.Flush);
+    async void Restore_Click(object sender, RoutedEventArgs e) => await Run(T("Run.Restore"), Network.Restore);
+    async void Reset_Click(object sender, RoutedEventArgs e) => await Run(T("Run.Auto"), Network.Auto);
+    async void Flush_Click(object sender, RoutedEventArgs e) => await Run(T("Run.Flush"), Network.Flush);
 
     // через explorer, чтобы браузер не открылся с правами администратора
     void GitHub_Click(object sender, RoutedEventArgs e)
@@ -600,13 +690,13 @@ public sealed partial class MainWindow : Window
             Log("\n" + result);
             Status.Text = result;
         }
-        catch (Exception ex) { Log("Ошибка: " + ex.Message); }
+        catch (Exception ex) { Log(T("Run.Error", ex.Message)); }
         finally
         {
             busy = false;
             ring.IsActive = false;
             ring.Visibility = Visibility.Collapsed;
-            dialog.CloseButtonText = "Закрыть";
+            dialog.CloseButtonText = T("Close");
         }
         await shown;
         if (cts == null) { AddNetworkServers(); Render(); SelectRemembered(); }

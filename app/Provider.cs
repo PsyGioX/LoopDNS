@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using static LoopDNS.Loc;
 namespace LoopDNS;
 
 /// Кто ваш провайдер и какие DNS он выдаёт.
@@ -110,20 +111,20 @@ public static class Provider
     {
         var lines = new List<string>
         {
-            r.You is { } y ? $"Провайдер: {y.Name} ({y.Asn})\nВаш внешний IP: {y.Ip}" : "Провайдера определить не удалось. Проверьте подключение к интернету.",
+            r.You is { } y ? T("Provider.Info", y.Name, y.Asn) + "\n" + T("Provider.ExternalIp", y.Ip) : T("Provider.Failed"),
             "",
-            dhcp.Count == 0 ? "DNS от сети не получен." : $"DNS, который выдаёт сеть: {string.Join(", ", dhcp)}"
+            dhcp.Count == 0 ? T("Provider.NoDhcp") : T("Provider.Dhcp", string.Join(", ", dhcp))
         };
-        if (dhcp.Any(IsPrivate)) lines.Add("Это адрес внутри вашей сети (обычно роутер): он пересылает запросы дальше.");
+        if (dhcp.Any(IsPrivate)) lines.Add(T("Provider.Private"));
         if (r.Resolver != null)
         {
-            lines.Add($"Снаружи запросы приходят с: {r.Resolver}" + (r.ResolverNetwork is { } n ? $" — {n.Name} ({n.Asn})" : ""));
+            lines.Add(T("Provider.Outside", r.Resolver) + (r.ResolverNetwork is { } n ? $" — {n.Name} ({n.Asn})" : ""));
             if (r.You != null && r.ResolverNetwork != null)
-                lines.Add(r.You.Asn == r.ResolverNetwork.Asn ? "Это DNS вашего провайдера." : "Это DNS другой сети, а не вашего провайдера.");
+                lines.Add(T(r.You.Asn == r.ResolverNetwork.Asn ? "Provider.Same" : "Provider.Other"));
         }
-        else if (dhcp.Count > 0) lines.Add("Узнать, куда уходят запросы дальше, не удалось.");
+        else if (dhcp.Count > 0) lines.Add(T("Provider.Unknown"));
         lines.Add("");
-        lines.Add("Если включён VPN, здесь показана сеть VPN.");
+        lines.Add(T("Provider.Vpn"));
         return string.Join("\n", lines);
     }
 }
