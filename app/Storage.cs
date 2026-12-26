@@ -35,7 +35,7 @@ public static class Storage
     public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer);
     public record Results(DateTime Time, List<Result> Items);
 
-    public static void WriteResults(Results r) => Write(ResultsFile, [JsonSerializer.Serialize(r)]);
+    public static void WriteResults(Results r) => Write(ResultsFile, new[] { JsonSerializer.Serialize(r) });
 
     /// null = файла нет или он испорчен; невозможные числа отбрасываются
     public static Results? ReadResults()
@@ -57,7 +57,7 @@ public static class Storage
 
     static readonly string CensorFile = Path.Combine(Dir, "censorship.json");
 
-    public static void WriteCensorship(Dictionary<string, Censor.Report> reports) => Write(CensorFile, [JsonSerializer.Serialize(reports)]);
+    public static void WriteCensorship(Dictionary<string, Censor.Report> reports) => Write(CensorFile, new[] { JsonSerializer.Serialize(reports) });
 
     public static Dictionary<string, Censor.Report> ReadCensorship()
     {

@@ -138,7 +138,7 @@ public static class Censor
         if (dns == Dns.Ok && !site.Filter && link == Link.Ok && !answer!.Ips.Intersect(references.SelectMany(r => r?.Ips ?? [])).Any()
             && await Connect(answer.Ips[0], site.Domain, token) != Link.Ok)
             dns = Dns.Suspicious;
-        return new(site.Domain, site.Filter, site.Category, dns, link, string.Join(", ", answer?.Ips.Take(4) ?? []));
+        return new(site.Domain, site.Filter, site.Category, dns, link, string.Join(", ", answer?.Ips.Take(4) ?? Enumerable.Empty<IPAddress>()));
     }
 
     /// doh = "" означает обычный DNS по адресу ip
