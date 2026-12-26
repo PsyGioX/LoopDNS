@@ -29,8 +29,8 @@ public sealed partial class MainWindow : Window
 
     static readonly string[] Tags = ["", "gaming", "privacy", "adblock", "family", "security", "favorite"];
     static readonly string[] SortKeys = ["score", "name", "address", "ping", "speed", "jitter", "loss"];
-    // сколько лучших по отсеву серверов проходят точную проверку
-    const int Finalists = 30;
+    // столько верхних серверов списка проверяет пункт меню за один раз
+    const int CensorBatch = 20;
     static readonly string[] GameDomains = ["store.steampowered.com", "epicgames.com", "battle.net", "riotgames.com", "xboxlive.com", "playstation.com"];
     static readonly string[] CommonDomains = ["example.com", "google.com", "wikipedia.org"];
     // коды стран в порядке списка; пустая строка = все
@@ -64,6 +64,8 @@ public sealed partial class MainWindow : Window
         FillCountries();
         LoadSettings();
         var restored = LoadResults();
+        var censorship = Storage.ReadCensorship();
+        foreach (var s in servers) s.Censorship = censorship.GetValueOrDefault(s.Key);
         ready = true;
         Render();
         SelectRemembered();
@@ -75,7 +77,13 @@ public sealed partial class MainWindow : Window
             settings["selected"] = s.Key;
             Save(() => Storage.WriteSettings(settings));
         };
-        Closed += (_, _) => { SaveSettings(); SaveResults(); };
+        Closed += (_, _) =>
+        {
+            SaveSettings();
+            SaveResults();
+            censorCts?.Cancel();
+            foreach (var w in censorWindows.Values.ToList()) w.Close();
+        };
     }
 
     DateTime checkedAt;
@@ -142,6 +150,10 @@ public sealed partial class MainWindow : Window
         ProviderButton.Content = T("MyProvider");
         ToolTipService.SetToolTip(ProviderButton, T("MyProvider.Tip"));
         More.Content = T("More");
+        MenuFull.Text = T("Menu.Full");
+        MenuOptions.Text = T("Menu.Options");
+        MenuCensor.Text = T("Menu.Censor");
+        CensorHeader.Text = T("Column.Censor");
         MenuAdd.Text = T("Menu.Add");
         MenuExport.Text = T("Menu.Export");
         MenuFlush.Text = T("Menu.Flush");
@@ -179,7 +191,7 @@ public sealed partial class MainWindow : Window
     void SetLanguage(string code)
     {
         // идущая проверка и открытые окна пишут свои тексты: сначала дожидаемся их
-        if (cts != null || busy || dialogOpen)
+        if (cts != null || censorCts != null || busy || dialogOpen)
         {
             Status.Text = T("Status.WaitCheck");
             BuildLanguageMenu();
@@ -189,6 +201,7 @@ public sealed partial class MainWindow : Window
         settings["lang"] = code;
         Save(() => Storage.WriteSettings(settings));
         ready = false;
+        foreach (var w in censorWindows.Values.ToList()) w.Close();
         Loc.Use(code);
         ApplyTexts();
         FillCountries(country);
@@ -460,12 +473,14 @@ public sealed partial class MainWindow : Window
         if (List.ItemsSource is List<Server> items) await Check(items.ToList());
     }
 
-    async Task Check(List<Server> items)
+    // full = точные замеры для всех отвечающих серверов, а не только для лучших
+    async Task Check(List<Server> items, bool full = false)
     {
         if (cts != null || items.Count == 0) return;
         using var source = cts = new CancellationTokenSource();
         var token = source.Token;
         var gaming = GamingMode;
+        var o = CheckOptions.Read(settings);
         var domains = gaming ? GameDomains : CommonDomains;
         Start.Content = T("Stop");
         Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = false;
@@ -475,19 +490,19 @@ public sealed partial class MainWindow : Window
         {
             // этап 1: быстрый отсев всего списка; этап 2: точная проверка лидеров понемногу,
             // чтобы замеры не мешали друг другу
-            if (items.Count > Finalists)
+            if (full || items.Count > o.Finalists)
             {
                 await Measure(items, 24, "Status.Progress", gaming, token, s =>
                     (null, Probe.Dns(d => Ask(s, d), CommonDomains, 1, token), true));
                 await Drained();
                 // свои, избранные, проверенные и текущий перепроверяются всегда
-                items = items.Where(s => s.Works).OrderBy(s => s.Answer!.Loss).ThenBy(s => s.Answer!.Avg).Take(Finalists)
+                items = items.Where(s => s.Works).OrderBy(s => s.Answer!.Loss).ThenBy(s => s.Answer!.Avg).Take(full ? int.MaxValue : o.Finalists)
                     .Union(items.Where(s => s.Trusted || s.Favorite || s.IsCustom || s.IsPinned)).ToList();
             }
-            await Measure(items, 4, "Status.Refining", gaming, token, s =>
+            await Measure(items, o.Parallel, "Status.Refining", gaming, token, s =>
             {
-                var ping = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? 20 : 8, gaming ? 100 : 50, token);
-                return (ping, Probe.Dns(d => Ask(s, d), domains, 3, token, true), false);
+                var ping = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? o.GamingPings : o.Pings, gaming ? 100 : 50, token);
+                return (ping, Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, true), false);
             });
         }
         catch (OperationCanceledException) { }
@@ -506,6 +521,126 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    async void Full_Click(object sender, RoutedEventArgs e)
+    {
+        if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
+        var doh = Mode.SelectedIndex == 1;
+        var count = servers.Count(s => (doh ? s.Doh : s.Ip) != "");
+        var dialog = new ContentDialog
+        {
+            Title = T("Menu.Full"),
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Full.Text", count) },
+            PrimaryButtonText = T("Check"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary
+        };
+        if (await Show(dialog) != ContentDialogResult.Primary || cts != null) return;
+        // фильтры сбрасываются, чтобы в списке были все серверы; игровой способ замера остаётся
+        Search.Text = "";
+        Country.SelectedIndex = 0;
+        if (!GamingMode) Purpose.SelectedIndex = 0;
+        Render();
+        if (List.ItemsSource is List<Server> items) await Check(items.ToList(), true);
+    }
+
+    async void Options_Click(object sender, RoutedEventArgs e)
+    {
+        if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
+        var panel = new StackPanel { Spacing = 8 };
+        var values = CheckOptions.Read(settings).Values;
+        var boxes = CheckOptions.Fields.Select((f, i) => new NumberBox
+        {
+            Header = T(f.Label), Minimum = f.Min, Maximum = f.Max, Value = values[i],
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
+        }).ToList();
+        foreach (var box in boxes) panel.Children.Add(box);
+        panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Options.Hint") });
+        var dialog = new ContentDialog
+        {
+            Title = T("Menu.Options"), Content = new ScrollViewer { Content = panel },
+            PrimaryButtonText = T("Options.Save"), SecondaryButtonText = T("Options.Defaults"), CloseButtonText = T("Cancel"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+        dialog.SecondaryButtonClick += (_, args) =>
+        {
+            var defaults = CheckOptions.Default.Values;
+            for (var i = 0; i < boxes.Count; i++) boxes[i].Value = defaults[i];
+            args.Cancel = true;
+        };
+        if (await Show(dialog) != ContentDialogResult.Primary) return;
+        for (var i = 0; i < boxes.Count; i++)
+        {
+            var (key, _, min, max) = CheckOptions.Fields[i];
+            // пустое поле даёт NaN: тогда остаётся прежнее значение
+            if (double.IsFinite(boxes[i].Value)) settings[key] = $"{(int)Math.Clamp(boxes[i].Value, min, max)}";
+        }
+        Save(() => Storage.WriteSettings(settings));
+    }
+
+    readonly Dictionary<string, CensorWindow> censorWindows = [];
+    CancellationTokenSource? censorCts;
+
+    void Censor_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Server s) OpenCensor(s);
+    }
+
+    void OpenCensor(Server s)
+    {
+        if (!censorWindows.TryGetValue(s.Key, out var window))
+        {
+            censorWindows[s.Key] = window = new CensorWindow(s, CheckCensorship);
+            window.Closed += (_, _) => censorWindows.Remove(s.Key);
+        }
+        window.Activate();
+    }
+
+    async Task CheckCensorship(Server s, Action<int> progress, CancellationToken token)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "data", "checksites.csv");
+        var sites = Censor.ReadSites(File.ReadLines(path));
+        var doh = s.Doh != "" && (Mode.SelectedIndex == 1 || s.Ip == "") ? s.Doh : "";
+        s.Censorship = await Task.Run(() => Censor.Check(doh, s.Ip, sites, progress, token), token);
+        s.Refresh();
+        SaveCensorship();
+    }
+
+    void SaveCensorship()
+    {
+        var all = Storage.ReadCensorship();
+        foreach (var s in servers) if (s.Censorship != null) all[s.Key] = s.Censorship;
+        Save(() => Storage.WriteCensorship(all));
+    }
+
+    async void CensorAll_Click(object sender, RoutedEventArgs e)
+    {
+        // повторный выбор пункта останавливает проверку
+        if (censorCts != null) { censorCts.Cancel(); return; }
+        if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
+        if (List.ItemsSource is not List<Server> shown || shown.Count == 0) return;
+        var items = shown.Take(CensorBatch).ToList();
+        var dialog = new ContentDialog
+        {
+            Title = T("Menu.Censor"),
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = T("Censor.BatchText", items.Count) + "\n\n" + T("Censor.Notice") },
+            PrimaryButtonText = T("Check"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Close
+        };
+        if (await Show(dialog) != ContentDialogResult.Primary || censorCts != null) return;
+        using var source = censorCts = new CancellationTokenSource();
+        var count = 0;
+        try
+        {
+            // по одному серверу: внутри уже идёт несколько соединений сразу
+            foreach (var s in items)
+            {
+                Status.Text = T("Censor.BatchProgress", ++count, items.Count);
+                await CheckCensorship(s, _ => { }, source.Token);
+            }
+            Status.Text = T("Censor.BatchDone", count);
+        }
+        catch (OperationCanceledException) { Status.Text = T("Status.Stopped"); }
+        catch (Exception ex) { Status.Text = T("Run.Error", ex.Message); }
+        finally { censorCts = null; }
+    }
+
     static double Ask(Server s, string domain) => s.UseDoh ? ld_doh(s.Doh, domain) : ld_dns(s.Ip, domain);
 
     // ждём, пока интерфейс запишет все результаты из очереди
@@ -520,6 +655,7 @@ public sealed partial class MainWindow : Window
         Func<Server, (Probe.PingStats?, Probe.DnsStats, bool)> measure)
     {
         var count = 0;
+        var time = Stopwatch.StartNew();
         Progress.Maximum = items.Count;
         Progress.Value = 0;
         var options = new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = token };
@@ -532,7 +668,10 @@ public sealed partial class MainWindow : Window
                 (s.Ping, s.Answer, s.GamingResult, s.Quick) = (ping, answer, gaming, quick);
                 s.Refresh();
                 Progress.Value = ++count;
-                Status.Text = T(status, count, items.Count);
+                var minutes = Math.Ceiling(time.Elapsed.TotalMinutes / count * (items.Count - count));
+                Status.Text = T(status, count, items.Count) + (count >= 10 && minutes > 1 ? " " + T("Status.Left", minutes) : "");
+                // долгая проверка не должна пропасть, если программу закроют на середине
+                if (count % 100 == 0) { checkedAt = DateTime.Now; SaveResults(); }
             });
         });
     }
@@ -566,6 +705,7 @@ public sealed partial class MainWindow : Window
         Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent);
         Item(T("Context.CheckOne"), async () => await Check([s]), cts == null);
         Item(T("Context.Details"), async () => await Details(s));
+        Item(T("Censor.Title"), () => OpenCensor(s));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item(T("Context.CopyIp"), () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
         Item(T("Context.CopyDoh"), () => Copy(s.Doh), s.Doh != "");

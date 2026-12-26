@@ -34,6 +34,9 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     };
     public bool Has(string tag) => tag == "" || tags.Split(' ').Contains(tag);
 
+    public Censor.Report? Censorship;
+    public Brush CensorBrush => Censorship?.Level switch { Censor.Level.Green => Good, Censor.Level.Yellow => Fair, Censor.Level.Red => Bad, _ => Neutral };
+    public string CensorTip => T("Censor.Level." + (Censorship?.Level ?? Censor.Level.Unknown));
     public bool Favorite;
     public bool UseDoh;
     // результаты: null = ещё не проверяли
@@ -75,7 +78,7 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public Brush RatingBrush => Answer is null || (Quick && Works) ? Neutral : Grade switch { 3 or 2 => Good, 1 => Fair, _ => Bad };
     public string Metrics => Answer is null ? Address : T("Metrics", PingText, SpeedText, JitterText, LossText);
 
-    static readonly Brush Good = Solid(0x2E, 0x9E, 0x5B), Fair = Solid(0xC2, 0x7C, 0x0E), Bad = Solid(0xD4, 0x50, 0x4C), Neutral = Solid(0x80, 0x80, 0x80);
+    public static readonly Brush Good = Solid(0x2E, 0x9E, 0x5B), Fair = Solid(0xC2, 0x7C, 0x0E), Bad = Solid(0xD4, 0x50, 0x4C), Neutral = Solid(0x80, 0x80, 0x80);
     static SolidColorBrush Solid(byte r, byte g, byte b) => new(ColorHelper.FromArgb(255, r, g, b));
 
     public void Refresh() => PropertyChanged?.Invoke(this, new(""));

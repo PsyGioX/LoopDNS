@@ -32,7 +32,7 @@
 
       <DataTemplate x:Key="WideRow" x:DataType="l:Server">
         <Grid ColumnSpacing="12" Padding="0,6" Background="Transparent">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
           <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="{x:Bind StarTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StarTip, Mode=OneWay}"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -49,12 +49,13 @@
             <TextBlock Text="{x:Bind Rating, Mode=OneWay}"/>
           </StackPanel>
           </Grid>
+          <Button Grid.Column="8" Style="{StaticResource StarButton}" Click="Censor_Click" AutomationProperties.Name="{x:Bind CensorTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CensorTip, Mode=OneWay}"><Ellipse Width="14" Height="14" Fill="{x:Bind CensorBrush, Mode=OneWay}"/></Button>
         </Grid>
       </DataTemplate>
 
       <DataTemplate x:Key="CompactRow" x:DataType="l:Server">
         <Grid ColumnSpacing="8" Padding="0,8" Background="Transparent">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
           <Button Style="{StaticResource StarButton}" Click="Star_Click" AutomationProperties.Name="{x:Bind StarTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StarTip, Mode=OneWay}"><FontIcon Glyph="{x:Bind Star, Mode=OneWay}" FontSize="14"/></Button>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock Text="{x:Bind Name, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -67,6 +68,7 @@
             <TextBlock Text="{x:Bind Rating, Mode=OneWay}"/>
           </StackPanel>
           </Grid>
+          <Button Grid.Column="3" Style="{StaticResource StarButton}" Click="Censor_Click" AutomationProperties.Name="{x:Bind CensorTip, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind CensorTip, Mode=OneWay}"><Ellipse Width="14" Height="14" Fill="{x:Bind CensorBrush, Mode=OneWay}"/></Button>
         </Grid>
       </DataTemplate>
     </Grid.Resources>
@@ -89,6 +91,10 @@
       <DropDownButton x:Name="More">
         <DropDownButton.Flyout>
           <MenuFlyout Placement="Bottom">
+            <MenuFlyoutItem x:Name="MenuFull" Click="Full_Click"/>
+            <MenuFlyoutItem x:Name="MenuOptions" Click="Options_Click"/>
+            <MenuFlyoutItem x:Name="MenuCensor" Click="CensorAll_Click"/>
+            <MenuFlyoutSeparator/>
             <MenuFlyoutItem x:Name="MenuAdd" Click="Add_Click"/>
             <MenuFlyoutItem x:Name="MenuExport" Click="Export_Click"/>
             <MenuFlyoutItem x:Name="MenuFlush" Click="Flush_Click"/>
@@ -135,7 +141,7 @@
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
         <Grid x:Name="Header" Padding="16,0,16,0" ColumnSpacing="12" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="2.2*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="72"/><ColumnDefinition Width="72"/><ColumnDefinition Width="80"/><ColumnDefinition Width="72"/><ColumnDefinition Width="112"/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
           <Button Grid.Column="1" Tag="name" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
           <Button Grid.Column="2" Tag="address" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
           <Button Grid.Column="3" Tag="ping" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
@@ -143,6 +149,7 @@
           <Button Grid.Column="5" Tag="jitter" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
           <Button Grid.Column="6" Tag="loss" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
           <Button Grid.Column="7" Tag="score" Click="Sort_Click" Style="{StaticResource HeaderButton}"/>
+          <TextBlock x:Name="CensorHeader" Grid.Column="8" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </Grid>
         <ListView x:Name="List" Grid.Row="1" SelectionMode="Single" DoubleTapped="List_DoubleTapped" ContextRequested="List_ContextRequested">
           <ListView.ItemContainerStyle>

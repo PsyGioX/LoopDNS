@@ -55,6 +55,23 @@ public static class Storage
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
+    static readonly string CensorFile = Path.Combine(Dir, "censorship.json");
+
+    public static void WriteCensorship(Dictionary<string, Censor.Report> reports) => Write(CensorFile, [JsonSerializer.Serialize(reports)]);
+
+    public static Dictionary<string, Censor.Report> ReadCensorship()
+    {
+        try
+        {
+            if (!File.Exists(CensorFile) || new FileInfo(CensorFile).Length > 8_000_000) return [];
+            var all = JsonSerializer.Deserialize<Dictionary<string, Censor.Report>>(File.ReadAllText(CensorFile)) ?? [];
+            return all.Where(p => p.Value is { Sites: not null } r && Enum.IsDefined(r.Level)
+                    && r.Sites.All(s => s is { Domain: not null, Category: not null, Ips: not null } && Enum.IsDefined(s.Dns) && Enum.IsDefined(s.Link)))
+                .ToDictionary();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
     public record Entry(string Name, string Ip, string Ip2, string Doh);
 
     public static bool IsIPv4(string s) =>

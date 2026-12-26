@@ -1,0 +1,23 @@
+# © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
+# domain,group,category. group: censor влияет на цвет, filter только показывается
+facebook.com,censor,social
+instagram.com,censor,social
+x.com,censor,social
+tiktok.com,censor,social
+linkedin.com,censor,social
+vk.com,censor,social
+telegram.org,censor,messenger
+discord.com,censor,messenger
+signal.org,censor,messenger
+youtube.com,censor,media
+bbc.com,censor,media
+dw.com,censor,media
+meduza.io,censor,media
+svoboda.org,censor,media
+rt.com,censor,media
+pravda.com.ua,censor,media
+wikipedia.org,censor,knowledge
+torproject.org,censor,privacy
+protonvpn.com,censor,privacy
+doubleclick.net,filter,ads
+google-analytics.com,filter,ads
