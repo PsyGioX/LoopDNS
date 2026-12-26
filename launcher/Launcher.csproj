@@ -1,0 +1,16 @@
+<!-- © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS -->
+<!-- Маленький LoopDNS.exe в корне: запускает программу из папки app -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>LoopDNS</AssemblyName>
+    <Version>1.2.0</Version>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationIcon>..\app\app.ico</ApplicationIcon>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

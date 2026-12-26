@@ -33,7 +33,7 @@ static class Network
     static string For(Guid id, string body) =>
         $"$a = Get-NetAdapter | Where-Object {{ [guid]$_.InterfaceGuid -eq [guid]'{id}' }}; if ($a) {{ {body} }} else {{ $missing = $true }}; ";
 
-    public static async Task<string> Apply(IPAddress ip, Action<string> log)
+    public static async Task<string> Apply(IReadOnlyList<IPAddress> ips, Action<string> log)
     {
         var active = Active();
         if (active.Count == 0) return "Нет активного сетевого адаптера.";
@@ -47,9 +47,10 @@ static class Network
         File.WriteAllText(Backup + ".tmp", JsonSerializer.Serialize(saved));
         File.Move(Backup + ".tmp", Backup, true);
         log("Меняю DNS…");
-        var code = await Elevated(string.Concat(active.Select(id => For(id, $"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses '{ip}'"))));
+        var list = List(ips.Select(i => i.ToString()));
+        var code = await Elevated(string.Concat(active.Select(id => For(id, $"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({list})"))));
         Report(active, code, log);
-        return code == 0 && active.All(id => Static(id).Contains(ip.ToString())) ? $"DNS {ip} применён." : "DNS не изменился: возможно, его сразу вернула другая программа (VPN, антивирус, WARP).";
+        return code == 0 && active.All(id => ips.All(ip => Static(id).Contains(ip.ToString()))) ? $"DNS {string.Join(", ", ips)} применён." : "DNS не изменился: возможно, его сразу вернула другая программа (VPN, антивирус, WARP).";
     }
 
     public static async Task<string> Restore(Action<string> log)
@@ -74,6 +75,15 @@ static class Network
         var code = await Elevated(string.Concat(active.Select(id => For(id, "Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses"))));
         Report(active, code, log);
         return code == 0 ? "Включён автоматический DNS." : "Не получилось изменить DNS.";
+    }
+
+    public static async Task<string> Flush(Action<string> log)
+    {
+        log("Очищаю кэш DNS…");
+        // очистка кэша входит в каждый запуск Elevated
+        var code = await Elevated("");
+        if (lastError != "") log("Ответ Windows: " + lastError);
+        return code == 0 ? "Кэш DNS очищен." : "Не удалось очистить кэш DNS.";
     }
 
     // читаем настройки из реестра после изменения: показываем факт, а не обещание

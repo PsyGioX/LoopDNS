@@ -3,3 +3,6 @@ core/target/
 app/bin/
 app/obj/
 out/
+launcher/bin/
+launcher/obj/
+launcher-out/

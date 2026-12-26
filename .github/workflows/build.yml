@@ -13,7 +13,7 @@ name: Сборка LoopDNS
 on:
   push:
     branches: [main, master]
-    tags: ['v*']            # git tag v1.1.2 && git push origin v1.1.2
+    tags: ['v*']            # git tag v1.2.0 && git push origin v1.2.0
   pull_request:
   workflow_dispatch:          # кнопка Run workflow
 
@@ -93,7 +93,22 @@ jobs:
           if ($failed -or $report -match 'has the following vulnerable') { throw 'Проверка пакетов не пройдена' }
 
       - name: Собрать приложение
-        run: dotnet publish app/LoopDNS.csproj -c Release -p:Platform=x64 -o out
+        run: dotnet publish app/LoopDNS.csproj -c Release -p:Platform=x64 -o out/app
+
+      # в корне архива остаются только LoopDNS.exe и папки
+      - name: Собрать запускающий файл и разложить по папкам
+        shell: pwsh
+        run: |
+          dotnet publish launcher/Launcher.csproj -c Release -o launcher-out
+          if ($LASTEXITCODE -ne 0) { throw 'Запускающий файл не собран' }
+          Copy-Item launcher-out/LoopDNS.exe out/
+          New-Item -ItemType Directory out/docs | Out-Null
+          Copy-Item README.md, CHANGELOG.md, SECURITY.md out/docs/
+          # ссылки docs/... из README должны открываться и в распакованной программе
+          New-Item -ItemType Directory out/docs/docs | Out-Null
+          Copy-Item docs/*.md out/docs/docs/
+          $extra = Get-ChildItem out -File | Where-Object Name -ne 'LoopDNS.exe'
+          if ($extra) { throw "Лишние файлы в корне: $($extra.Name -join ', ')" }
 
       - name: Упаковать и посчитать SHA256
         shell: pwsh
@@ -143,10 +158,9 @@ jobs:
     permissions:
       contents: write           # право создать релиз есть только здесь
     steps:
-      - name: Получить историю коммитов
+      - name: Получить исходный код
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0              # нужны все коммиты и теги
           persist-credentials: false
 
       - name: Проверить, что тег совпадает с версией
@@ -156,15 +170,14 @@ jobs:
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' app/LoopDNS.csproj)
           [ "$TAG" = "v$version" ] || { echo "Тег $TAG не совпадает с версией $version"; exit 1; }
 
-      - name: Составить описание из истории коммитов
+      - name: Взять описание из CHANGELOG.md
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
-          {
-            echo "## Что изменилось"
-            git log --no-merges --pretty='- %s (%h)' "${previous:+$previous..}$TAG"
-          } > notes.md
+          # всё между заголовком "## версия" и следующим "## "
+          tr -d '\r' < CHANGELOG.md |
+            awk -v v="${TAG#v}" '/^## /{found = ($2 == v); next} found' > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "В CHANGELOG.md нет раздела для $TAG"; exit 1; }
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Получить архив и контрольную сумму
