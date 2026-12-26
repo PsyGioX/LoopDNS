@@ -163,5 +163,7 @@
   "Provider.Same": "This is your provider’s DNS.",
   "Provider.Other": "This DNS belongs to another network, not your provider.",
   "Provider.Unknown": "Could not find out where queries go next.",
-  "Provider.Vpn": "If a VPN is on, this shows the VPN’s network."
+  "Provider.Vpn": "If a VPN is on, this shows the VPN’s network.",
+  "Rating.Quick": "Quick test",
+  "Status.Refining": "Refining the best: {0:0} of {1}"
 }

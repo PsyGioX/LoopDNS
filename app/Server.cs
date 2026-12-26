@@ -41,30 +41,38 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public Probe.DnsStats? Answer;
     public bool? GamingResult;
 
-    public void Clear() { Ping = null; Answer = null; GamingResult = null; }
+    // true = только быстрый отсев: по нескольким запросам оценку не ставим
+    public bool Quick;
+
+    public void Clear() { Ping = null; Answer = null; GamingResult = null; Quick = false; }
 
     public bool Works => Answer is { Avg: >= 0 };
     public double? Speed => Works ? Answer!.Avg : null;
     public double? PingMs => Ping?.Avg;
-    // джиттер и потери берём из пинга, а если он закрыт, то из DNS-запросов
-    public double? Jitter => Ping?.Jitter ?? (Works ? Answer!.Jitter : null);
-    public double? Loss => Ping?.Loss ?? Answer?.Loss;
+    // потери только по DNS-запросам: многие серверы нарочно отвечают не на каждый пинг
+    // джиттер для игр берём из пинга (если он открыт), в остальном из DNS-запросов
+    bool PingJitter => Gaming && Ping != null;
+    public double? Jitter => PingJitter ? Ping!.Jitter : Works ? Answer!.Jitter : null;
+    public double? Loss => Answer?.Loss;
     public bool Gaming => GamingResult == true;
-    public double? Score => Works ? Probe.Score(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Math.Max(Loss!.Value, Answer.Loss)) : null;
-    int? Grade => Works ? Probe.Grade(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Math.Max(Loss!.Value, Answer.Loss)) : null;
+    // перепроверенные серверы всегда выше тех, что прошли только отсев
+    public double? Score => !Works ? null
+        : Quick ? 10_000_000 + Answer!.Avg
+        : Probe.Rank(Grade!.Value, Probe.Score(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Loss!.Value));
+    int? Grade => Works ? Probe.Grade(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Loss!.Value) : null;
 
     public string Address => UseDoh ? doh : ip;
     public string Subtitle => CountryName + (IsCurrent || InUse ? " · " + T("Server.InUse") : "");
     public string StarTip => T(Favorite ? "Favorite.Remove" : "Favorite.Add");
     public string Star => Favorite ? "\uE735" : "\uE734";
-    public string PingText => Answer is null ? "—" : Ping is null ? T("Value.No") : T("Value.Ms", Ping.Avg);
+    public string PingText => Answer is null || (Quick && Works) ? "—" : Ping is null ? T("Value.No") : T("Value.Ms", Ping.Avg);
     public string SpeedText => Answer is null ? "—" : Works ? T("Value.Ms", Answer.Avg) : T("Value.No");
-    // звёздочка: значение получено по DNS, а не по пингу
-    string Mark => Ping is null ? "*" : "";
-    public string JitterText => Jitter is { } j ? T("Value.Ms", j) + Mark : "—";
-    public string LossText => Loss is { } l ? $"{l:0}%{Mark}" : "—";
-    public string Rating => T(Answer is null ? "Rating.Unchecked" : Grade switch { 3 => "Rating.Great", 2 => "Rating.Good", 1 => "Rating.Fair", 0 => "Rating.Weak", _ => "Rating.Dead" });
-    public Brush RatingBrush => Answer is null ? Neutral : Grade switch { 3 or 2 => Good, 1 => Fair, _ => Bad };
+    // звёздочка: в игровой проверке пинг закрыт, джиттер измерен по DNS
+    public bool DnsJitter => Gaming && Ping is null && Works && !Quick;
+    public string JitterText => Jitter is { } j ? T("Value.Ms", j) + (DnsJitter ? "*" : "") : "—";
+    public string LossText => Loss is { } l ? $"{l:0}%" : "—";
+    public string Rating => T(Answer is null ? "Rating.Unchecked" : Quick && Works ? "Rating.Quick" : Grade switch { 3 => "Rating.Great", 2 => "Rating.Good", 1 => "Rating.Fair", 0 => "Rating.Weak", _ => "Rating.Dead" });
+    public Brush RatingBrush => Answer is null || (Quick && Works) ? Neutral : Grade switch { 3 or 2 => Good, 1 => Fair, _ => Bad };
     public string Metrics => Answer is null ? Address : T("Metrics", PingText, SpeedText, JitterText, LossText);
 
     static readonly Brush Good = Solid(0x2E, 0x9E, 0x5B), Fair = Solid(0xC2, 0x7C, 0x0E), Bad = Solid(0xD4, 0x50, 0x4C), Neutral = Solid(0x80, 0x80, 0x80);

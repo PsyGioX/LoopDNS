@@ -29,6 +29,8 @@ public sealed partial class MainWindow : Window
 
     static readonly string[] Tags = ["", "gaming", "privacy", "adblock", "family", "security", "favorite"];
     static readonly string[] SortKeys = ["score", "name", "address", "ping", "speed", "jitter", "loss"];
+    // сколько лучших по отсеву серверов проходят точную проверку
+    const int Finalists = 30;
     static readonly string[] GameDomains = ["store.steampowered.com", "epicgames.com", "battle.net", "riotgames.com", "xboxlive.com", "playstation.com"];
     static readonly string[] CommonDomains = ["example.com", "google.com", "wikipedia.org"];
     // коды стран в порядке списка; пустая строка = все
@@ -320,7 +322,7 @@ public sealed partial class MainWindow : Window
         var q = Search.Text.Trim();
         var tag = Tags[Purpose.SelectedIndex];
         return servers.Where(s => (doh ? s.Doh : s.Ip) != ""
-            && (s.IsPinned || ((tag == "favorite" ? s.Favorite : s.Has(tag)) && (country == "" || s.CountryKey == country)))
+            && (s.IsPinned || ((tag == "favorite" ? s.Favorite : tag == "gaming" || s.Has(tag)) && (country == "" || s.CountryKey == country)))
             && (s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || (doh ? s.Doh : s.Ip).Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
@@ -411,7 +413,7 @@ public sealed partial class MainWindow : Window
         var mine = good.FirstOrDefault(s => s.IsCurrent || s.InUse);
         if (mine != null && best != null && best != mine && mine.Speed > best.Speed)
             text += " " + T("Summary.Faster", mine.Speed - best.Speed);
-        if (good.Any(s => s.Ping == null)) text += " " + T("Summary.NoPing");
+        if (good.Any(s => s.DnsJitter)) text += " " + T("Summary.NoPing");
         if (GamingMode) text += " " + T("Summary.Gaming");
         if (routerNote != "") text += " " + T("Summary.Router", routerNote);
         Stats.Text = text;
@@ -433,29 +435,24 @@ public sealed partial class MainWindow : Window
         Start.Content = T("Stop");
         Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = false;
         Progress.Opacity = 1;
-        Progress.Maximum = items.Count;
-        Progress.Value = 0;
         foreach (var s in items) { s.Clear(); s.Refresh(); }
         try
         {
-            // в игровом режиме серверов мало и замеры идут по нескольку, чтобы не искажать джиттер
-            var options = new ParallelOptions { MaxDegreeOfParallelism = gaming ? 4 : 32, CancellationToken = token };
-            await Parallel.ForEachAsync(items, options, async (s, ct) =>
+            // этап 1: быстрый отсев всего списка; этап 2: точная проверка лидеров понемногу,
+            // чтобы замеры не мешали друг другу
+            if (items.Count > Finalists)
             {
-                var (ping, answer) = await Task.Factory.StartNew(() =>
-                {
-                    var p = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? 20 : 3, gaming ? 100 : 0, ct);
-                    var a = Probe.Dns(d => s.UseDoh ? ld_doh(s.Doh, d) : ld_dns(s.Ip, d), domains, gaming ? 3 : 1, ct);
-                    return (p, a);
-                }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (token.IsCancellationRequested) return;
-                    (s.Ping, s.Answer, s.GamingResult) = (ping, answer, gaming);
-                    s.Refresh();
-                    Progress.Value++;
-                    Status.Text = T("Status.Progress", Progress.Value, items.Count);
-                });
+                await Measure(items, 24, "Status.Progress", gaming, token, s =>
+                    (null, Probe.Dns(d => Ask(s, d), CommonDomains, 1, token), true));
+                await Drained();
+                // свои, избранные, проверенные и текущий перепроверяются всегда
+                items = items.Where(s => s.Works).OrderBy(s => s.Answer!.Loss).ThenBy(s => s.Answer!.Avg).Take(Finalists)
+                    .Union(items.Where(s => s.Trusted || s.Favorite || s.IsCustom || s.IsPinned)).ToList();
+            }
+            await Measure(items, 4, "Status.Refining", gaming, token, s =>
+            {
+                var ping = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? 20 : 8, gaming ? 100 : 50, token);
+                return (ping, Probe.Dns(d => Ask(s, d), domains, 3, token, true), false);
             });
         }
         catch (OperationCanceledException) { }
@@ -469,6 +466,37 @@ public sealed partial class MainWindow : Window
             Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = true;
             Progress.Opacity = 0;
             Render();
+        });
+    }
+
+    static double Ask(Server s, string domain) => s.UseDoh ? ld_doh(s.Doh, domain) : ld_dns(s.Ip, domain);
+
+    // ждём, пока интерфейс запишет все результаты из очереди
+    Task Drained()
+    {
+        var done = new TaskCompletionSource();
+        DispatcherQueue.TryEnqueue(() => done.SetResult());
+        return done.Task;
+    }
+
+    async Task Measure(List<Server> items, int parallel, string status, bool gaming, CancellationToken token,
+        Func<Server, (Probe.PingStats?, Probe.DnsStats, bool)> measure)
+    {
+        var count = 0;
+        Progress.Maximum = items.Count;
+        Progress.Value = 0;
+        var options = new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = token };
+        await Parallel.ForEachAsync(items, options, async (s, ct) =>
+        {
+            var (ping, answer, quick) = await Task.Factory.StartNew(() => measure(s), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                (s.Ping, s.Answer, s.GamingResult, s.Quick) = (ping, answer, gaming, quick);
+                s.Refresh();
+                Progress.Value = ++count;
+                Status.Text = T(status, count, items.Count);
+            });
         });
     }
 
@@ -557,7 +585,7 @@ public sealed partial class MainWindow : Window
         if (s.Answer == null) lines.Add(T("Details.Unchecked"));
         else
         {
-            lines.Add(s.Ping is { } p
+            if (!s.Quick) lines.Add(s.Ping is { } p
                 ? string.Join("\n", T("Details.Ping", p.Avg, p.Min, p.Max), T("Details.PingJitter", p.Jitter), T("Details.PacketLoss", p.Loss))
                 : T("Details.NoPing"));
             lines.Add(s.Works ? string.Join("\n", T("Details.Answer", s.Answer.Avg), T("Details.AnswerJitter", s.Answer.Jitter), T("Details.Unanswered", s.Answer.Loss)) : T("Details.NoAnswer"));

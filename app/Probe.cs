@@ -22,11 +22,22 @@ public static class Probe
             if (sent < count && pauseMs > 0) token.WaitHandle.WaitOne(pauseMs);
         }
         if (ok.Count == 0) return null;
-        return new(ok.Average(), ok.Min(), ok.Max(), Jitter(ok), 100.0 * (sent - ok.Count) / sent);
+        return new(Median(ok), ok.Min(), ok.Max(), Jitter(ok), 100.0 * (sent - ok.Count) / sent);
     }
 
-    public static DnsStats Dns(Func<string, double> ask, IReadOnlyList<string> domains, int rounds, CancellationToken token)
+    /// warmup: первый запрос каждого домена не считается, чтобы сервер успел положить ответ в кэш
+    public static DnsStats Dns(Func<string, double> ask, IReadOnlyList<string> domains, int rounds, CancellationToken token, bool warmup = false)
     {
+        if (warmup)
+        {
+            var answered = false;
+            for (var i = 0; i < domains.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (ask(domains[i]) >= 0) answered = true;
+                else if (!answered && i >= 2) return new(-1, 0, 100);
+            }
+        }
         var ok = new List<double>();
         var sent = 0;
         for (var r = 0; r < rounds; r++)
@@ -36,11 +47,21 @@ public static class Probe
                 var ms = ask(d);
                 sent++;
                 if (ms >= 0) ok.Add(ms);
-                else if (ok.Count == 0 && sent >= 2) return new(-1, 0, 100); // мёртвый сервер
+                else if (ok.Count == 0 && sent >= 3) return new(-1, 0, 100); // мёртвый сервер
             }
         if (ok.Count == 0) return new(-1, 0, 100);
-        return new(ok.Average(), Jitter(ok), 100.0 * (sent - ok.Count) / sent);
+        return new(Median(ok), Jitter(ok), 100.0 * (sent - ok.Count) / sent);
     }
+
+    /// середина ряда: один случайный всплеск не портит результат, в отличие от среднего
+    public static double Median(IReadOnlyList<double> v)
+    {
+        var s = v.Order().ToList();
+        return (s[(s.Count - 1) / 2] + s[s.Count / 2]) / 2;
+    }
+
+    /// порядок «по оценке»: сначала оценка, внутри одной оценки сумма Score; меньше = лучше
+    public static double Rank(int grade, double score) => (3 - grade) * 1_000_000 + score;
 
     /// средняя разница между соседними замерами
     public static double Jitter(IReadOnlyList<double> v) =>

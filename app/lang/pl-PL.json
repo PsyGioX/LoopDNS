@@ -163,5 +163,7 @@
   "Provider.Same": "To DNS Twojego dostawcy.",
   "Provider.Other": "To DNS innej sieci, nie Twojego dostawcy.",
   "Provider.Unknown": "Nie udało się ustalić, dokąd trafiają zapytania.",
-  "Provider.Vpn": "Jeśli VPN jest włączony, widoczna jest sieć VPN."
+  "Provider.Vpn": "Jeśli VPN jest włączony, widoczna jest sieć VPN.",
+  "Rating.Quick": "Wstępnie",
+  "Status.Refining": "Dokładny test najlepszych: {0:0} z {1}"
 }
