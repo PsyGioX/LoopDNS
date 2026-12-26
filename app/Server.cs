@@ -16,8 +16,11 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public string Doh => doh;
     public bool IsCurrent => Has("current");
     public bool IsCustom => Has("custom");
-    // строки из настроек сети: видны при любых фильтрах
-    public bool IsPinned => IsCurrent || Has("isp");
+    // строки, созданные из настроек сети, а не из списка серверов
+    public bool IsVirtual => IsCurrent || Has("isp");
+    // этот сервер сейчас стоит в Windows
+    public bool InUse;
+    public bool IsPinned => IsVirtual || InUse;
     public string Key => $"{name}|{ip}|{doh}";
     public string CountryName { get; } = tags is "current" or "isp" ? "Ваша сеть" : tags == "custom" ? "Мои серверы" : Country(code);
     public bool Has(string tag) => tag == "" || tags.Split(' ').Contains(tag);
@@ -42,7 +45,7 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     int? Grade => Works ? Probe.Grade(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Math.Max(Loss!.Value, Answer.Loss)) : null;
 
     public string Address => UseDoh ? doh : ip;
-    public string Subtitle => CountryName + (IsCurrent ? " · используется сейчас" : "");
+    public string Subtitle => CountryName + (IsCurrent || InUse ? " · используется сейчас" : "");
     public string Star => Favorite ? "\uE735" : "\uE734";
     public string PingText => Answer is null ? "—" : Ping is null ? "нет" : $"{Ping.Avg:0} мс";
     public string SpeedText => Answer is null ? "—" : Works ? $"{Answer.Avg:0} мс" : "нет";

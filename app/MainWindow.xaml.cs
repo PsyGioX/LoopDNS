@@ -35,7 +35,9 @@ public sealed partial class MainWindow : Window
 
     readonly List<Server> servers;
     readonly HashSet<string> favorites = Storage.ReadFavorites();
+    readonly Dictionary<string, string> settings = Storage.ReadSettings();
     CancellationTokenSource? cts;
+    string routerNote = "";
     string sortKey = "score";
     bool descending, ready, compact, dialogOpen, busy;
 
@@ -54,8 +56,47 @@ public sealed partial class MainWindow : Window
         List.ItemTemplate = (DataTemplate)Root.Resources["WideRow"];
         Order.SelectedIndex = 0;
         FillCountries();
+        LoadSettings();
         ready = true;
         Render();
+        SelectRemembered();
+        Closed += (_, _) => SaveSettings();
+    }
+
+    string Setting(string key) => settings.GetValueOrDefault(key, "");
+
+    void LoadSettings()
+    {
+        int Index(string key, int count) => int.TryParse(Setting(key), out var i) && i >= 0 && i < count ? i : 0;
+        Mode.SelectedIndex = Index("mode", 2);
+        Purpose.SelectedIndex = Index("purpose", Tags.Length);
+        Order.SelectedIndex = Index("sort", SortKeys.Length);
+        sortKey = SortKeys[Order.SelectedIndex];
+        descending = Setting("descending") == "1";
+        if (Country.ItemsSource is List<string> countries)
+            Country.SelectedIndex = Math.Max(0, countries.IndexOf(Setting("country")));
+    }
+
+    void SaveSettings()
+    {
+        settings["mode"] = $"{Mode.SelectedIndex}";
+        settings["purpose"] = $"{Purpose.SelectedIndex}";
+        settings["sort"] = $"{Array.IndexOf(SortKeys, sortKey)}";
+        settings["descending"] = descending ? "1" : "0";
+        settings["country"] = Country.SelectedItem as string ?? All;
+        if (List.SelectedItem is Server s) settings["selected"] = s.Key;
+        Save(() => Storage.WriteSettings(settings));
+    }
+
+    // сначала тот сервер, что стоит в системе, иначе выбранный в прошлый раз
+    void SelectRemembered()
+    {
+        if (List.ItemsSource is not List<Server> items) return;
+        var s = items.FirstOrDefault(x => x.InUse || x.IsCurrent) ?? items.FirstOrDefault(x => x.Key == Setting("selected"));
+        if (s == null) return;
+        List.SelectedItem = s;
+        // прокрутка возможна только после того, как список отрисован
+        DispatcherQueue.TryEnqueue(() => List.ScrollIntoView(s));
     }
 
     // размер задаётся в физических пикселях, поэтому учитываем масштаб экрана
@@ -121,23 +162,33 @@ public sealed partial class MainWindow : Window
 
     string providerName = "";
 
-    // то, чем пользуетесь сейчас, и то, что выдаёт провайдер: чтобы было с чем сравнивать
+    // отмечаем то, чем пользуетесь сейчас; адреса роутера в список не попадают
     void AddNetworkServers()
     {
-        servers.RemoveAll(s => s.IsPinned);
+        servers.RemoveAll(s => s.IsVirtual);
+        foreach (var s in servers) s.InUse = false;
         var current = Adapters().SelectMany(n => n.GetIPProperties().DnsAddresses)
             .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
             .Select(a => a.ToString()).Distinct().ToList();
-        var dhcp = DhcpDns().Select(a => a.ToString()).ToList();
-        var router = dhcp.Count > 0 && Provider.IsPrivate(IPAddress.Parse(dhcp[0]));
-        var owner = router ? "роутера" : providerName == "" ? "провайдера" : providerName;
-        if (current.Count > 0)
+        var dhcp = DhcpDns().Where(a => !Provider.IsPrivate(a)).Select(a => a.ToString()).ToList();
+        var owner = providerName == "" ? "провайдера" : providerName;
+        routerNote = "";
+        if (current.Count > 0 && Provider.IsPrivate(IPAddress.Parse(current[0])))
+            routerNote = $"Сейчас DNS выдаёт ваша сеть ({current[0]}).";
+        else if (current.Count > 0)
         {
-            var name = dhcp.Contains(current[0]) ? $"Текущий DNS (от {owner})" : "Ваш текущий DNS";
-            servers.Insert(0, new Server(name, "", current[0], current.ElementAtOrDefault(1) ?? "", "", "current", true));
+            // известный сервер отмечаем на месте, чтобы не было двух одинаковых строк
+            var known = servers.Where(s => s.Ip == current[0])
+                .OrderByDescending(s => s.Key == Setting("applied")).ThenByDescending(s => s.Trusted).FirstOrDefault();
+            if (known != null) known.InUse = true;
+            else
+            {
+                var name = dhcp.Contains(current[0]) ? $"Текущий DNS (от {owner})" : "Ваш текущий DNS";
+                servers.Insert(0, new Server(name, "", current[0], current.ElementAtOrDefault(1) ?? "", "", "current", true));
+            }
         }
-        // отдельная строка нужна, только если сейчас используется другой DNS
-        if (dhcp.Count > 0 && !current.Contains(dhcp[0]))
+        // DNS провайдера добавляем, только если его ещё нет в списке
+        if (dhcp.Count > 0 && !current.Contains(dhcp[0]) && servers.All(s => s.Ip != dhcp[0]))
             servers.Insert(0, new Server($"DNS {owner}", "", dhcp[0], dhcp.ElementAtOrDefault(1) ?? "", "", "isp", true));
     }
 
@@ -169,7 +220,7 @@ public sealed partial class MainWindow : Window
     void FillCountries()
     {
         var selected = Country.SelectedItem as string;
-        var list = servers.Where(s => !s.IsPinned).Select(s => s.CountryName).Distinct().Order().Prepend(All).ToList();
+        var list = servers.Where(s => !s.IsVirtual).Select(s => s.CountryName).Distinct().Order().Prepend(All).ToList();
         Country.ItemsSource = list;
         Country.SelectedIndex = Math.Max(0, list.IndexOf(selected ?? All));
     }
@@ -269,11 +320,12 @@ public sealed partial class MainWindow : Window
         TileSpeed.Text = best?.SpeedText ?? "—";
         ApplyBest.IsEnabled = best != null;
         var text = $"Серверов: {view.Count}. Ответили: {good.Count}.";
-        var mine = good.FirstOrDefault(s => s.IsCurrent);
+        var mine = good.FirstOrDefault(s => s.IsCurrent || s.InUse);
         if (mine != null && best != null && best != mine && mine.Speed > best.Speed)
             text += $" Лучший отвечает на {mine.Speed - best.Speed:0} мс быстрее вашего текущего.";
         if (good.Any(s => s.Ping == null)) text += " * — пинг закрыт, значение измерено по DNS-запросам.";
         if (GamingMode) text += " Цифры относятся к DNS-серверу, а не к игровому матчу.";
+        if (routerNote != "") text += " " + routerNote;
         Stats.Text = text;
     }
 
@@ -364,7 +416,7 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Копировать IP", () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
         Item("Копировать ссылку DoH", () => Copy(s.Doh), s.Doh != "");
-        Item(s.Favorite ? "Убрать из избранного" : "В избранное", () => Toggle(s), !s.IsPinned);
+        Item(s.Favorite ? "Убрать из избранного" : "В избранное", () => Toggle(s), !s.IsVirtual);
         if (s.IsCustom) Item("Удалить сервер", () => Remove(s), cts == null);
         if (e.TryGetPosition(List, out var point)) menu.ShowAt(List, new FlyoutShowOptions { Position = point });
         else menu.ShowAt((FrameworkElement)e.OriginalSource);
@@ -381,7 +433,7 @@ public sealed partial class MainWindow : Window
 
     void Star_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is Server s && !s.IsPinned) Toggle(s);
+        if ((sender as FrameworkElement)?.DataContext is Server s && !s.IsVirtual) Toggle(s);
     }
 
     void Toggle(Server s)
@@ -509,7 +561,11 @@ public sealed partial class MainWindow : Window
             Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = s.Trusted ? "Текущие настройки будут сохранены." : "Внимание: это непроверенный сервер. Его владелец увидит ваши запросы и может подменять ответы." },
             PrimaryButtonText = "Применить", CloseButtonText = "Отмена", DefaultButton = ContentDialogButton.Close
         };
-        if (await Show(dialog) == ContentDialogResult.Primary) await Run("Применение DNS", log => Network.Apply(ips, log));
+        if (await Show(dialog) != ContentDialogResult.Primary) return;
+        // запоминаем выбор сразу: при одинаковых адресах отметится именно этот сервер
+        settings["applied"] = settings["selected"] = s.Key;
+        Save(() => Storage.WriteSettings(settings));
+        await Run("Применение DNS", log => Network.Apply(ips, log));
     }
 
     async void Restore_Click(object sender, RoutedEventArgs e) => await Run("Возврат настроек", Network.Restore);
@@ -553,6 +609,6 @@ public sealed partial class MainWindow : Window
             dialog.CloseButtonText = "Закрыть";
         }
         await shown;
-        if (cts == null) { AddNetworkServers(); Render(); }
+        if (cts == null) { AddNetworkServers(); Render(); SelectRemembered(); }
     }
 }

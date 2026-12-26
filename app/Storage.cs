@@ -10,6 +10,24 @@ public static class Storage
     static readonly string Favorites = Path.Combine(Dir, "favorites.txt");
     static readonly string Custom = Path.Combine(Dir, "custom.csv");
 
+    static readonly string SettingsFile = Path.Combine(Dir, "settings.txt");
+
+    /// строки вида ключ=значение; неизвестное и испорченное пропускается
+    public static Dictionary<string, string> ReadSettings()
+    {
+        try
+        {
+            if (!File.Exists(SettingsFile)) return [];
+            var result = new Dictionary<string, string>();
+            foreach (var p in File.ReadLines(SettingsFile).Select(l => l.Split('=', 2)).Where(p => p.Length == 2))
+                result[p[0]] = p[1];
+            return result;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    public static void WriteSettings(IReadOnlyDictionary<string, string> s) => Write(SettingsFile, s.Select(p => $"{p.Key}={p.Value}"));
+
     public record Entry(string Name, string Ip, string Ip2, string Doh);
 
     public static bool IsIPv4(string s) =>
