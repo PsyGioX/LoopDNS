@@ -25,6 +25,8 @@ public sealed class Server(string name, string code, string ip, string doh, stri
     public string Address => UseDoh ? doh : ip;
     public string PingText => Format(Ping);
     public string SpeedText => Format(Speed);
+    public string JitterText => Speed is > 0 ? $"±{Jitter:0} мс" : "";
+    public string LossText => Speed is null ? "" : $"{Loss:0}%";
     public double Bar => Speed is > 0 ? Math.Min(Speed.Value, 300) : 0;
     public void Refresh() => PropertyChanged?.Invoke(this, new(""));
     static string Format(double? v) => v is null ? "" : v < 0 ? "нет" : $"{v:0} мс";
@@ -73,7 +75,10 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Title = "LoopDNS — PsyGioX";
+        Title = "LoopDNS 1.1.1 — PsyGioX";
+        // заголовок окна следует теме Windows, остальное WinUI переключает сам
+        AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
         servers = Load("providers.csv", true).Concat(Load("catalog.csv", false)).ToList();
         Country.ItemsSource = servers.Select(s => s.CountryName).Distinct().Order().Prepend(All).ToList();
         Country.SelectedIndex = 0;
@@ -102,6 +107,43 @@ public sealed partial class MainWindow : Window
             || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127));
     }
 
+    string sortKey = "score";
+    bool descending;
+
+    void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        var key = (string)((Button)sender).Tag;
+        descending = key == sortKey && !descending;
+        sortKey = key;
+        Show();
+    }
+
+    List<Server> Sort(List<Server> view)
+    {
+        foreach (var b in Header.Children.OfType<Button>())
+        {
+            var text = ((string)b.Content).TrimEnd(' ', '▲', '▼');
+            b.Content = (string)b.Tag == sortKey ? text + (descending ? " ▼" : " ▲") : text;
+        }
+        Func<Server, string>? textKey = sortKey switch
+        {
+            "name" => s => s.Name, "country" => s => s.CountryName, "address" => s => s.Address, _ => null
+        };
+        if (textKey != null)
+            return (descending ? view.OrderByDescending(textKey) : view.OrderBy(textKey)).ToList();
+        Func<Server, double?> number = sortKey switch
+        {
+            "ping" => s => s.Ping >= 0 ? s.Ping : null,
+            "speed" => s => s.Speed > 0 ? s.Speed : null,
+            "jitter" => s => s.Speed > 0 ? s.Jitter : null,
+            "loss" => s => s.Speed != null ? s.Loss : null,
+            _ => s => s.Speed > 0 ? s.Score : null
+        };
+        // серверы без результата всегда внизу
+        var known = view.OrderBy(s => number(s) == null);
+        return (descending ? known.ThenByDescending(number) : known.ThenBy(number)).ToList();
+    }
+
     void Filter(object sender, SelectionChangedEventArgs e) => Show();
     void Search_Changed(object sender, TextChangedEventArgs e) => Show();
 
@@ -122,8 +164,8 @@ public sealed partial class MainWindow : Window
             if (tested != Purpose.SelectedIndex) s.Speed = s.Ping = null;
             s.Refresh();
         }
+        List.ItemsSource = Sort(view);
         var sorted = view.OrderBy(s => s.Score).ToList();
-        List.ItemsSource = sorted;
         var good = sorted.Where(s => s.Speed > 0).ToList();
         Best.Text = good.Count > 0 ? $"Самый быстрый: {good[0].Name}, {good[0].SpeedText}" : "Нажмите «Проверить»";
         Stats.Text = $"Серверов: {view.Count}. Ответили: {good.Count}." +
@@ -160,7 +202,7 @@ public sealed partial class MainWindow : Window
 
     async void Apply_Click(object sender, RoutedEventArgs e)
     {
-        var s = List.SelectedItem as Server ?? (List.ItemsSource as List<Server>)?.FirstOrDefault(x => x.Speed > 0);
+        var s = List.SelectedItem as Server ?? (List.ItemsSource as List<Server>)?.Where(x => x.Speed > 0).MinBy(x => x.Score);
         if (s == null || !System.Net.IPAddress.TryParse(s.Ip, out var ip)) { Stats.Text = "Выберите сервер с IP-адресом."; return; }
         var dialog = new ContentDialog
         {
@@ -168,25 +210,47 @@ public sealed partial class MainWindow : Window
             Content = s.Trusted ? "Текущие настройки будут сохранены." : "Внимание: это непроверенный сервер из открытого каталога. Его владелец увидит ваши запросы и может подменять ответы.",
             PrimaryButtonText = "Применить", CloseButtonText = "Отмена", DefaultButton = ContentDialogButton.Close
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) await Run(() => Network.Apply(ip));
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) await Run("Применение DNS", log => Network.Apply(ip, log));
     }
 
-    async void Restore_Click(object sender, RoutedEventArgs e) => await Run(Network.Restore);
-    async void Reset_Click(object sender, RoutedEventArgs e) => await Run(Network.Auto);
+    async void Restore_Click(object sender, RoutedEventArgs e) => await Run("Возврат настроек", Network.Restore);
+    async void Reset_Click(object sender, RoutedEventArgs e) => await Run("Автоматический DNS", Network.Auto);
 
     bool busy;
-    async Task Run(Func<Task<string>> action)
+    async Task Run(string title, Func<Action<string>, Task<string>> action)
     {
         if (busy) return;
         busy = true;
-        try { Stats.Text = await action(); }
-        catch (Exception ex) { Stats.Text = "Ошибка: " + ex.Message; }
-        finally { busy = false; }
+        var ring = new ProgressRing { IsActive = true };
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 380 };
+        panel.Children.Add(ring);
+        panel.Children.Add(text);
+        var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Title = title, Content = new ScrollViewer { Content = panel, MaxHeight = 320 } };
+        // пока идёт операция, окно не закрывается даже по Esc
+        dialog.Closing += (_, args) => args.Cancel = busy;
+        var shown = dialog.ShowAsync();
+        void Log(string line) => text.Text += line + "\n";
+        try
+        {
+            var result = await action(Log);
+            Log("\n" + result);
+            Stats.Text = result;
+        }
+        catch (Exception ex) { Log("Ошибка: " + ex.Message); }
+        finally
+        {
+            busy = false;
+            ring.IsActive = false;
+            ring.Visibility = Visibility.Collapsed;
+            dialog.CloseButtonText = "Закрыть";
+        }
+        await shown;
     }
 
     void Copy_Click(object sender, RoutedEventArgs e)
     {
-        var s = List.SelectedItem as Server ?? (List.ItemsSource as List<Server>)?.FirstOrDefault(x => x.Speed > 0);
+        var s = List.SelectedItem as Server ?? (List.ItemsSource as List<Server>)?.Where(x => x.Speed > 0).MinBy(x => x.Score);
         if (s == null) return;
         var data = new DataPackage();
         data.SetText(s.Address);

@@ -1,5 +1,4 @@
 // © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -34,54 +33,79 @@ static class Network
     static string For(Guid id, string body) =>
         $"$a = Get-NetAdapter | Where-Object {{ [guid]$_.InterfaceGuid -eq [guid]'{id}' }}; if ($a) {{ {body} }} else {{ $missing = $true }}; ";
 
-    public static async Task<string> Apply(IPAddress ip)
+    public static async Task<string> Apply(IPAddress ip, Action<string> log)
     {
         var active = Active();
         if (active.Count == 0) return "Нет активного сетевого адаптера.";
-        var existed = File.Exists(Backup);
+        log("Сохраняю текущие настройки…");
         var saved = Read();
         saved.AddRange(active.Where(id => saved.All(s => s.Id != id)).Select(id => new Saved(id, Static(id))).ToList());
         Directory.CreateDirectory(Dir);
         File.WriteAllText(Backup + ".tmp", JsonSerializer.Serialize(saved));
         File.Move(Backup + ".tmp", Backup, true);
-        var code = await Elevated(string.Concat(active.Select(id => For(id, $"$a | Set-DnsClientServerAddress -ServerAddresses '{ip}'"))));
-        if (code == null && !existed) File.Delete(Backup);
-        return code == 0 ? $"DNS {ip} применён." : "DNS не применён полностью.";
+        log("Меняю DNS…");
+        var code = await Elevated(string.Concat(active.Select(id => For(id, $"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses '{ip}'"))));
+        Report(active, code, log);
+        return code == 0 && active.All(id => Static(id).Contains(ip.ToString())) ? $"DNS {ip} применён." : "DNS не изменился. Причина выше.";
     }
 
-    public static async Task<string> Restore()
+    public static async Task<string> Restore(Action<string> log)
     {
         var saved = Read();
         if (saved.Count == 0) return "Нечего возвращать: копии настроек нет.";
+        log("Копия настроек найдена. Возвращаю…");
         var code = await Elevated(string.Concat(saved.Select(s => For(s.Id,
-            "$a | Set-DnsClientServerAddress -ResetServerAddresses" +
-            (s.Dns.Length > 0 ? $"; $a | Set-DnsClientServerAddress -ServerAddresses @({List(s.Dns)})" : "")))));
+            "Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses" +
+            (s.Dns.Length > 0 ? $"; Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({List(s.Dns)})" : "")))));
+        Report(saved.Select(s => s.Id), code, log);
         if (code != 0) return "Вернуть всё не удалось, копия настроек сохранена.";
         File.Delete(Backup);
         return "Прежние настройки DNS восстановлены.";
     }
 
-    public static async Task<string> Auto()
+    public static async Task<string> Auto(Action<string> log)
     {
         var active = Active();
         if (active.Count == 0) return "Нет активного сетевого адаптера.";
-        var code = await Elevated(string.Concat(active.Select(id => For(id, "$a | Set-DnsClientServerAddress -ResetServerAddresses"))));
+        log("Включаю автоматический DNS…");
+        var code = await Elevated(string.Concat(active.Select(id => For(id, "Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses"))));
+        Report(active, code, log);
         return code == 0 ? "Включён автоматический DNS." : "Не получилось изменить DNS.";
     }
 
+    // читаем настройки из реестра после изменения: показываем факт, а не обещание
+    static void Report(IEnumerable<Guid> ids, int? code, Action<string> log)
+    {
+        if (lastError != "") log("Ответ Windows: " + lastError);
+        if (code != 0 && lastError == "") log($"Код завершения PowerShell: {code}");
+        log("Проверяю, что получилось:");
+        var all = NetworkInterface.GetAllNetworkInterfaces();
+        foreach (var id in ids)
+        {
+            var name = all.FirstOrDefault(a => Guid.Parse(a.Id) == id)?.Name ?? "Адаптер не найден";
+            var dns = Static(id);
+            log($"• {name}: {(dns.Length > 0 ? string.Join(", ", dns) : "автоматически")}");
+        }
+    }
+
+    static string lastError = "";
+
+    // программа уже запущена с правами администратора, поэтому повторного запроса нет
     static async Task<int?> Elevated(string body)
     {
-        var script = "$ErrorActionPreference = 'Stop'; $env:PSModulePath = $PSHOME + '\\Modules'; $missing = $false; " +
-            "try { " + body + "Clear-DnsClientCache; if ($missing) { exit 2 } } catch { exit 1 }";
+        lastError = "";
+        var script = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:PSModulePath = $PSHOME + '\\Modules'; $missing = $false; " +
+            "try { " + body + "Clear-DnsClientCache; if ($missing) { [Console]::Error.Write('Адаптер не найден'); exit 2 } } " +
+            "catch { [Console]::Error.Write($_.Exception.Message); exit 1 }";
         var exe = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
-        try
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes("[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + script));
+        using var p = Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
         {
-            using var p = Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
-                { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })!;
-            await p.WaitForExitAsync();
-            return p.ExitCode;
-        }
-        catch (Win32Exception) { return null; }
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardError = true, StandardErrorEncoding = System.Text.Encoding.UTF8
+        })!;
+        lastError = (await p.StandardError.ReadToEndAsync()).Trim();
+        await p.WaitForExitAsync();
+        return p.ExitCode;
     }
 }

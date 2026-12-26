@@ -27,22 +27,40 @@
       <TextBlock x:Name="Stats" Opacity="0.7"/>
     </StackPanel>
     <ProgressBar x:Name="Progress" Grid.Row="2"/>
-    <ListView x:Name="List" Grid.Row="3" SelectionMode="Single">
-      <ListView.ItemTemplate>
-        <DataTemplate x:DataType="l:Server">
-          <Grid ColumnSpacing="12" Padding="0,6">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="90"/><ColumnDefinition Width="160"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel><TextBlock Text="{x:Bind Name}" FontWeight="SemiBold"/><TextBlock Text="{x:Bind CountryName}" Opacity="0.6"/></StackPanel>
-            <TextBlock Grid.Column="1" Text="{x:Bind Address, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Grid.Column="2" Text="{x:Bind PingText, Mode=OneWay}"/>
-            <StackPanel Grid.Column="3"><TextBlock Text="{x:Bind SpeedText, Mode=OneWay}"/><TextBlock Text="{x:Bind Quality, Mode=OneWay}" FontSize="11" Opacity="0.6" TextWrapping="Wrap"/></StackPanel>
-            <ProgressBar Grid.Column="4" Maximum="300" Value="{x:Bind Bar, Mode=OneWay}"/>
-          </Grid>
-        </DataTemplate>
-      </ListView.ItemTemplate>
-    </ListView>
-    <TextBlock Grid.Row="4" Opacity="0.5" Text="Столбцы: адрес, пинг, ответ DNS, задержка (короче — быстрее).  © PsyGioX · LoopDNS"/>
+    <Grid Grid.Row="3">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+      <Grid x:Name="Header" Margin="16,0,12,0" ColumnSpacing="12">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/><ColumnDefinition Width="70"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
+        <Button Grid.Column="0" Tag="name" Content="Название" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="1" Tag="country" Content="Страна" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="2" Tag="address" Content="Адрес" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="3" Tag="ping" Content="Пинг" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="4" Tag="speed" Content="Ответ" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="5" Tag="jitter" Content="Разброс" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="6" Tag="loss" Content="Потери" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button Grid.Column="7" Tag="score" Content="Оценка" Click="Sort_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6" Background="Transparent" BorderThickness="0" FontWeight="SemiBold"/>
+      </Grid>
+      <ListView x:Name="List" Grid.Row="1" SelectionMode="Single">
+        <ListView.ItemContainerStyle>
+          <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+        </ListView.ItemContainerStyle>
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="l:Server">
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/><ColumnDefinition Width="70"/><ColumnDefinition Width="70"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{x:Bind CountryName, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="2" Text="{x:Bind Address, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="3" Text="{x:Bind PingText, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="4" Text="{x:Bind SpeedText, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="5" Text="{x:Bind JitterText, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="6" Text="{x:Bind LossText, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <ProgressBar Grid.Column="7" Maximum="300" Value="{x:Bind Bar, Mode=OneWay}"/>
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </Grid>
+    <TextBlock Grid.Row="4" Opacity="0.5" Text="Нажмите на заголовок для сортировки. Полоска: чем короче, тем быстрее.  © PsyGioX · LoopDNS"/>
   </Grid>
 </Window>
