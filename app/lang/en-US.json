@@ -233,5 +233,15 @@
   "Confirm.NoIPv6": "This server has no IPv6: queries over IPv6 may keep going to your previous DNS.",
   "Confirm.NoIPv4": "This server has no IPv4: queries over IPv4 will keep going to your previous DNS.",
   "Details.Ip6": "Primary IPv6",
-  "Details.Ip62": "Secondary IPv6"
+  "Details.Ip62": "Secondary IPv6",
+  "Menu.Update": "Update DNS list",
+  "Status.Updating": "Downloading a fresh list from public-dns.info…",
+  "Status.Updated": "List updated. Servers: {0}.",
+  "Status.UpdateFailed": "Could not update the list, the old one is kept. {0}",
+  "Diag.Title": "DNS servers are silent",
+  "Diag.Silent": "Servers that answered the quick pass but went silent in the precise check: {0}. Their quick result is kept.",
+  "Diag.Nothing": "No server answered.",
+  "Diag.Line": "{0}: app — {1}, direct query — {2}",
+  "Diag.Hint": "Usually a VPN, proxy, antivirus or a router throttling DNS queries is in the way. Turn them off or lower the number of parallel checks in the settings.",
+  "Diag.Proxy": "A local program currently manages DNS ({0}), such as Cloudflare WARP or AdGuard. It may intercept queries: turn it off and check again."
 }

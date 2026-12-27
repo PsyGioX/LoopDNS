@@ -96,6 +96,7 @@
             <MenuFlyoutItem x:Name="MenuFull" Click="Full_Click"/>
             <MenuFlyoutItem x:Name="MenuOptions" Click="Options_Click"/>
             <MenuFlyoutItem x:Name="MenuCensor" Click="CensorAll_Click"/>
+            <MenuFlyoutItem x:Name="MenuUpdate" Click="Update_Click"/>
             <MenuFlyoutSeparator/>
             <MenuFlyoutItem x:Name="MenuAdd" Click="Add_Click"/>
             <MenuFlyoutItem x:Name="MenuExport" Click="Export_Click"/>

@@ -1,7 +1,7 @@
 # © PsyGioX | LoopDNS | https://github.com/PsyGioX/LoopDNS
 [package]
 name = "loopdns_core"
-version = "1.8.0"
+version = "1.9.0"
 edition = "2021"
 [lib]
 crate-type = ["cdylib"]

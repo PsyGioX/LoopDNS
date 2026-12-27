@@ -233,5 +233,15 @@
   "Confirm.NoIPv6": "Ten serwer nie ma IPv6: zapytania po IPv6 mogą nadal trafiać do poprzedniego DNS.",
   "Confirm.NoIPv4": "Ten serwer nie ma IPv4: zapytania po IPv4 nadal będą trafiać do poprzedniego DNS.",
   "Details.Ip6": "Podstawowy IPv6",
-  "Details.Ip62": "Zapasowy IPv6"
+  "Details.Ip62": "Zapasowy IPv6",
+  "Menu.Update": "Zaktualizuj listę DNS",
+  "Status.Updating": "Pobieranie świeżej listy z public-dns.info…",
+  "Status.Updated": "Lista zaktualizowana. Serwery: {0}.",
+  "Status.UpdateFailed": "Nie udało się zaktualizować listy, zostaje poprzednia. {0}",
+  "Diag.Title": "Serwery DNS nie odpowiadają",
+  "Diag.Silent": "Serwery, które odpowiedziały w szybkim przebiegu, ale zamilkły przy dokładnym teście: {0}. Zachowano ich szybki wynik.",
+  "Diag.Nothing": "Żaden serwer nie odpowiedział.",
+  "Diag.Line": "{0}: program — {1}, zapytanie bezpośrednie — {2}",
+  "Diag.Hint": "Zwykle przeszkadza VPN, proxy, antywirus lub router ograniczający zapytania DNS. Wyłącz je albo zmniejsz liczbę równoległych testów w ustawieniach.",
+  "Diag.Proxy": "DNS obsługuje teraz program lokalny ({0}), np. Cloudflare WARP lub AdGuard. Może przechwytywać zapytania: wyłącz go i sprawdź ponownie."
 }

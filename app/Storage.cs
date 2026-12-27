@@ -32,6 +32,11 @@ public static class Storage
 
     static readonly string ResultsFile = Path.Combine(Dir, "results.json");
 
+    /// каталог, обновлённый из программы
+    public static readonly string CatalogFile = Path.Combine(Dir, "catalog.csv");
+
+    public static void WriteCatalog(IEnumerable<string> rows) => Write(CatalogFile, rows);
+
     public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer, Standards.Report? Modern = null, bool V6 = false);
     public record Results(DateTime Time, List<Result> Items);
 

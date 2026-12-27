@@ -58,8 +58,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
         FitWindow();
-        servers = Load("providers.csv", true).Concat(Load("catalog.csv", false))
-            .Concat(Storage.ReadCustom().Select(FromEntry)).ToList();
+        servers = LoadServers();
         foreach (var s in servers) s.Favorite = favorites.Contains(s.Key);
         AddNetworkServers();
         List.ItemTemplate = Pinned.ContentTemplate = (DataTemplate)Root.Resources["WideRow"];
@@ -158,6 +157,7 @@ public sealed partial class MainWindow : Window
         MenuFull.Text = T("Menu.Full");
         MenuOptions.Text = T("Menu.Options");
         MenuCensor.Text = T("Menu.Censor");
+        MenuUpdate.Text = T("Menu.Update");
         CensorHeader.Text = T("Column.Censor");
         InfoHeader.Text = T("Column.Info");
         MenuAdd.Text = T("Menu.Add");
@@ -262,6 +262,76 @@ public sealed partial class MainWindow : Window
         compact = narrow;
         List.ItemTemplate = Pinned.ContentTemplate = (DataTemplate)Root.Resources[compact ? "CompactRow" : "WideRow"];
         Header.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    static List<Server> LoadServers()
+    {
+        // берём тот каталог, что свежее: из архива программы или обновлённый из меню
+        var bundled = Path.Combine(AppContext.BaseDirectory, "data", "catalog.csv");
+        var updated = Storage.CatalogFile;
+        var catalog = File.Exists(updated) && (!File.Exists(bundled) || File.GetLastWriteTimeUtc(updated) > File.GetLastWriteTimeUtc(bundled))
+            ? updated : bundled;
+        return Load("providers.csv", true).Concat(Load(catalog, false)).Concat(Storage.ReadCustom().Select(FromEntry)).ToList();
+    }
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (cts != null || censorCts != null || busy) { Status.Text = T("Status.WaitCheck"); return; }
+        MenuUpdate.IsEnabled = false;
+        Status.Text = T("Status.Updating");
+        try
+        {
+            var rows = await Catalog.Download(CancellationToken.None);
+            // обрезанный или чужой ответ не должен заменить рабочий список
+            if (rows.Count < 100) { Status.Text = T("Status.UpdateFailed", Catalog.Source); return; }
+            if (cts != null || censorCts != null) { Status.Text = T("Status.WaitCheck"); return; }
+            Storage.WriteCatalog(rows);
+            Reload();
+            Status.Text = T("Status.Updated", servers.Count);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+        {
+            Status.Text = T("Status.UpdateFailed", ex.Message);
+        }
+        finally { MenuUpdate.IsEnabled = true; }
+    }
+
+    // перечитывает списки, не теряя результаты и отметки
+    void Reload()
+    {
+        SaveResults();
+        foreach (var w in censorWindows.Values.ToList()) w.Close();
+        foreach (var w in infoWindows.Values.ToList()) w.Close();
+        servers.Clear();
+        servers.AddRange(LoadServers());
+        foreach (var s in servers) s.Favorite = favorites.Contains(s.Key);
+        AddNetworkServers();
+        LoadResults();
+        var censorship = Storage.ReadCensorship();
+        foreach (var s in servers) s.Censorship = censorship.GetValueOrDefault(s.Key);
+        FillCountries();
+        Render();
+        SelectRemembered();
+    }
+
+    // точная проверка замолчала: показываем, что именно не проходит
+    async Task Explain(int silent)
+    {
+        var v6 = Selected == Protocol.V6;
+        var lines = new List<string>();
+        foreach (var ip in v6 ? new[] { "2606:4700:4700::1111", "2001:4860:4860::8888" } : ["1.1.1.1", "8.8.8.8"])
+        {
+            var core = await Task.Run(() => ld_dns(ip, "example.com"));
+            lines.Add(T("Diag.Line", ip, core >= 0 ? T("Value.Ms", core) : T("Value.No"), await Diagnose.Udp(ip)));
+        }
+        var text = (silent > 0 ? T("Diag.Silent", silent) : T("Diag.Nothing")) + "\n\n" + string.Join("\n", lines) + "\n\n" + T("Diag.Hint");
+        if ((v6 ? routerNote6 : routerNote4) is var dns && (dns.StartsWith("127.") || dns == "::1"))
+            text += "\n\n" + T("Diag.Proxy", dns);
+        await Show(new ContentDialog
+        {
+            Title = T("Diag.Title"), CloseButtonText = T("Close"),
+            Content = new ScrollViewer { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } }
+        });
     }
 
     static IEnumerable<Server> Load(string file, bool trusted)
@@ -548,15 +618,22 @@ public sealed partial class MainWindow : Window
         Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = false;
         Progress.Opacity = 1;
         foreach (var s in items) { s.Clear(); s.Refresh(); }
+        // ответы при отсеве: точная проверка не должна превращать их в «не отвечает»
+        var first = new Dictionary<Server, Probe.DnsStats>();
+        var silent = 0;
+        var tested = items.Count;
         try
         {
             // этап 1: быстрый отсев всего списка; этап 2: точная проверка лидеров понемногу,
             // чтобы замеры не мешали друг другу
             if (full || items.Count > o.Finalists)
             {
-                await Measure(items, 24, "Status.Progress", gaming, token, s =>
+                await Measure(items, 16, "Status.Progress", gaming, token, s =>
                     (null, Probe.Dns(d => Ask(s, d), CommonDomains, 1, token), true));
                 await Drained();
+                first = items.Where(s => s.Works).ToDictionary(s => s, s => s.Answer!);
+                // пауза, чтобы роутер освободился после тысяч запросов
+                await Task.Delay(3000, token);
                 // свои, избранные, проверенные и текущий перепроверяются всегда
                 items = items.Where(s => s.Works).OrderBy(s => s.Answer!.Loss).ThenBy(s => s.Answer!.Avg).Take(full ? int.MaxValue : o.Finalists)
                     .Union(items.Where(s => s.Trusted || s.Favorite || s.IsCustom || s.IsPinned)).ToList();
@@ -565,6 +642,16 @@ public sealed partial class MainWindow : Window
             {
                 var ping = s.HostIp == "" ? null : Probe.Ping(() => ld_ping(s.HostIp), gaming ? o.GamingPings : o.Pings, gaming ? 100 : 50, token);
                 var answer = Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, true, 40);
+                if (answer.Avg < 0 && first.TryGetValue(s, out var quick))
+                {
+                    token.WaitHandle.WaitOne(1500);
+                    answer = Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, false, 100);
+                    if (answer.Avg < 0)
+                    {
+                        Interlocked.Increment(ref silent);
+                        return (ping, quick, true);
+                    }
+                }
                 if (answer.Avg >= 0) s.Modern = Standards.Check(s.Protocol == Protocol.Doh ? s.Doh : "", s.HostIp, token).GetAwaiter().GetResult();
                 return (ping, answer, false);
             });
@@ -572,8 +659,9 @@ public sealed partial class MainWindow : Window
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is DllNotFoundException or AggregateException) { Status.Text = T("Status.CheckFailed", ex.Message); }
         // ждём, пока очередь интерфейса примет последние результаты
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.TryEnqueue(async () =>
         {
+            var problem = !token.IsCancellationRequested && (silent >= 3 || (tested >= 5 && !items.Any(s => s.Works)));
             Status.Text = token.IsCancellationRequested ? T("Status.Stopped") : T("Status.Done", DateTime.Now);
             cts = null;
             checkedAt = DateTime.Now;
@@ -582,6 +670,7 @@ public sealed partial class MainWindow : Window
             Mode.IsEnabled = Country.IsEnabled = Search.IsEnabled = Purpose.IsEnabled = true;
             Progress.Opacity = 0;
             Render();
+            if (problem) await Explain(silent);
         });
     }
 
