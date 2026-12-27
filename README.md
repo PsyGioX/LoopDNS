@@ -27,7 +27,7 @@
 
 LoopDNS — небольшая программа для Windows, которая проверяет DNS-серверы, сравнивает скорость их ответов и помогает выбрать подходящий сервер для вашей сети.
 
-Вместо того чтобы выбирать DNS наугад, вы можете запустить проверку, посмотреть реальные результаты и применить выбранный сервер в Windows. Если что-то пошло не так, можно вернуть прежние настройки.
+Вместо того чтобы выбирать DNS наугад, вы можете запустить проверку, посмотреть реальные результаты и применить выбранный сервер в Windows. Если что-то пошло не так, можно вернуть прежние настройки. Если проблема связана не с DNS, а с DPI или блокировкой IP, посмотрите также наш отдельный проект [NetFreedom](https://github.com/PsyGioX/NetFreedom).
 
 **DNS простыми словами:** это как телефонная книга интернета. Когда вы открываете сайт по имени, DNS помогает найти его сетевой адрес.
 
@@ -94,6 +94,19 @@ LoopDNS — небольшая программа для Windows, которая
 LoopDNS позволяет проверить, блокирует ли сам DNS домены из встроенного списка. При этом программа отдельно показывает состояние соединения с сайтом из вашей сети.
 
 Это важно: если DNS нормально возвращает адрес, но подключение к сайту не проходит, причина может быть не в DNS. Зелёный результат означает только то, что DNS не заблокировал проверенные домены из текущего списка, а не отсутствие любых возможных блокировок.
+
+### Когда DNS недостаточно: NetFreedom
+
+Не все ограничения в интернете связаны с DNS. Провайдер может блокировать доступ по IP-адресу, анализировать соединение с помощью DPI или применять другие способы фильтрации. В таких случаях смена DNS-сервера сама по себе может не помочь.
+
+Для этой задачи есть отдельный проект PsyGioX — **[NetFreedom](https://github.com/PsyGioX/NetFreedom)**. Он создан для восстановления доступа к сайтам и сервисам, ограниченным провайдером, и предлагает два режима:
+
+- **Через Cloudflare WARP** — маршрутизация трафика через WARP, когда нужно обойти более широкие ограничения.
+- **Обход DPI без WARP** — режим для некоторых видов фильтрации, когда не требуется направлять весь трафик через туннель.
+
+NetFreedom рассчитан на Windows и Linux. Какой режим сработает, зависит от типа блокировки и сети; универсального способа обхода для всех стран, провайдеров и сайтов нет. Подробности, ограничения и инструкции — в [репозитории NetFreedom](https://github.com/PsyGioX/NetFreedom).
+
+**Как выбрать проект:** начните с LoopDNS, если хотите проверить DNS, найти более подходящий сервер или понять, связана ли проблема с DNS. Если DNS отвечает нормально, но сайт всё равно недоступен из-за фильтрации провайдера, посмотрите NetFreedom. Это два самостоятельных инструмента: LoopDNS не включает NetFreedom и сам по себе не является средством обхода DPI или IP-блокировок.
 
 ### Управление DNS в Windows
 
@@ -228,7 +241,7 @@ python tools/check_lang.py
 
 LoopDNS is a small Windows app that tests DNS servers, compares their response times, and helps you choose a server for your network.
 
-Instead of picking a DNS server at random, run a test, compare the results, and apply the server you prefer in Windows. If you need to undo the change, you can restore your previous DNS settings.
+Instead of picking a DNS server at random, run a test, compare the results, and apply the server you prefer in Windows. If you need to undo the change, you can restore your previous DNS settings. If the issue is caused by DPI filtering or IP blocking rather than DNS, see our separate project [NetFreedom](https://github.com/PsyGioX/NetFreedom).
 
 **DNS in plain English:** think of it as the internet's phone book. When you enter a website name, DNS helps your device find the network address for that site.
 
@@ -293,6 +306,19 @@ The server information window also shows the server's country, source, purpose, 
 LoopDNS can check whether the DNS server itself blocks domains from its built-in test list. It also reports whether your network can connect to those websites.
 
 This distinction matters: if DNS returns an address but the connection still fails, DNS may not be the cause. A green result only means that the DNS server did not block the tested domains in the current list. It does not prove that no other blocking exists.
+
+### When DNS is not enough: NetFreedom
+
+Not every internet restriction is caused by DNS. An ISP may block an IP address, inspect connections with DPI, or use other filtering methods. In these cases, changing your DNS server alone may not restore access.
+
+For that situation, PsyGioX maintains a separate project: **[NetFreedom](https://github.com/PsyGioX/NetFreedom)**. It is designed to help access websites and services restricted by an ISP, and offers two modes:
+
+- **Through Cloudflare WARP** — routes traffic through WARP when broader access restrictions need to be addressed.
+- **DPI bypass without WARP** — a mode for some types of traffic filtering when you do not want to route all traffic through a tunnel.
+
+NetFreedom supports Windows and Linux. Which mode works depends on the type of blocking and the network; no method works for every country, ISP, and website. See the [NetFreedom repository](https://github.com/PsyGioX/NetFreedom) for details, limitations, and setup instructions.
+
+**Which project should you use?** Start with LoopDNS if you want to test DNS, find a better resolver, or check whether DNS is causing the problem. If DNS responds normally but a website is still unreachable because of ISP filtering, take a look at NetFreedom. These are two separate tools: LoopDNS does not include NetFreedom and is not, by itself, a DPI or IP-blocking circumvention tool.
 
 ### Manage Windows DNS settings
 
