@@ -90,6 +90,14 @@ public static class Provider
         return new(ip, $"AS{asn}", holder.Length > 80 ? holder[..80] : holder);
     }
 
+    /// кому принадлежит сеть с этим адресом; null, если узнать не удалось
+    public static async Task<Network?> Owner(string ip)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 256 * 1024 };
+        try { return await Lookup(http, ip); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
+
     /// dhcp = адрес DNS, который выдала сеть (роутер или провайдер)
     public static async Task<Report> Detect(IPAddress? dhcp)
     {

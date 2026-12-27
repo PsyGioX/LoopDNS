@@ -4,7 +4,7 @@ namespace LoopDNS;
 /// Настройки проверки. Файл настроек доступен пользователю, поэтому числа ограничиваются при чтении.
 public record CheckOptions(int Finalists, int Pings, int GamingPings, int Rounds, int Parallel)
 {
-    public static readonly CheckOptions Default = new(30, 8, 20, 3, 4);
+    public static readonly CheckOptions Default = new(30, 8, 20, 5, 4);
 
     /// ключ в settings.txt, подпись в словаре, допустимые границы
     public static readonly (string Key, string Label, int Min, int Max)[] Fields =

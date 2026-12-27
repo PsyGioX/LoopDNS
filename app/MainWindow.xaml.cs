@@ -85,6 +85,7 @@ public sealed partial class MainWindow : Window
             SaveResults();
             censorCts?.Cancel();
             foreach (var w in censorWindows.Values.ToList()) w.Close();
+            foreach (var w in infoWindows.Values.ToList()) w.Close();
         };
     }
 
@@ -99,6 +100,7 @@ public sealed partial class MainWindow : Window
             foreach (var r in byKey[s.Key])
             {
                 s.Results[(r.Doh, r.Gaming)] = new(r.Ping, r.Answer, r.Quick);
+                s.Modern ??= r.Modern;
                 found = true;
             }
         checkedAt = saved.Time;
@@ -108,7 +110,7 @@ public sealed partial class MainWindow : Window
     void SaveResults()
     {
         var items = servers.SelectMany(s => s.Results.Select(r =>
-            new Storage.Result(s.Key, r.Key.Doh, r.Key.Gaming, r.Value.Quick, r.Value.Ping, r.Value.Answer))).ToList();
+            new Storage.Result(s.Key, r.Key.Doh, r.Key.Gaming, r.Value.Quick, r.Value.Ping, r.Value.Answer, s.Modern))).ToList();
         // пустым списком прошлые результаты не затираем
         if (items.Count > 0) Save(() => Storage.WriteResults(new(checkedAt, items)));
     }
@@ -155,6 +157,7 @@ public sealed partial class MainWindow : Window
         MenuOptions.Text = T("Menu.Options");
         MenuCensor.Text = T("Menu.Censor");
         CensorHeader.Text = T("Column.Censor");
+        InfoHeader.Text = T("Column.Info");
         MenuAdd.Text = T("Menu.Add");
         MenuExport.Text = T("Menu.Export");
         MenuFlush.Text = T("Menu.Flush");
@@ -203,6 +206,7 @@ public sealed partial class MainWindow : Window
         Save(() => Storage.WriteSettings(settings));
         ready = false;
         foreach (var w in censorWindows.Values.ToList()) w.Close();
+        foreach (var w in infoWindows.Values.ToList()) w.Close();
         Loc.Use(code);
         ApplyTexts();
         FillCountries(country);
@@ -251,7 +255,7 @@ public sealed partial class MainWindow : Window
     {
         // низкое окно: прячем крупные цифры, чтобы таблице хватило места
         Tiles.Visibility = e.NewSize.Height < 640 ? Visibility.Collapsed : Visibility.Visible;
-        var narrow = e.NewSize.Width < 960;
+        var narrow = e.NewSize.Width < 1010;
         if (narrow == compact) return;
         compact = narrow;
         List.ItemTemplate = Pinned.ContentTemplate = (DataTemplate)Root.Resources[compact ? "CompactRow" : "WideRow"];
@@ -447,8 +451,8 @@ public sealed partial class MainWindow : Window
         var pinned = servers.FirstOrDefault(s => (s.InUse || s.IsCurrent) && (doh ? s.Doh : s.Ip) != "");
         pinned?.Refresh();
         Pinned.Content = pinned;
-        PinnedTitle.Text = pinned != null ? "📌 " + T("Pinned.Title")
-            : routerNote != "" ? "📌 " + T("Summary.Router", routerNote) : "📌 " + T("Pinned.None");
+        PinnedTitle.Text = pinned != null ? T("Pinned.Title")
+            : routerNote != "" ? T("Summary.Router", routerNote) : T("Pinned.None");
         var selected = List.SelectedItem;
         var sorted = Sort(view.Where(s => s != pinned).ToList());
         List.ItemsSource = sorted;
@@ -474,6 +478,10 @@ public sealed partial class MainWindow : Window
         if (mine != null && best != null && best != mine && mine.Speed > best.Speed)
             text += " " + T("Summary.Faster", mine.Speed - best.Speed);
         if (good.Any(s => s.DnsJitter)) text += " " + T("Summary.NoPing");
+        // если теряет большинство серверов, виновата скорее сеть, а не выбор DNS
+        var tested = good.Where(s => !s.Quick).ToList();
+        if (tested.Count >= 5 && tested.Count(s => s.Loss > 0) * 2 > tested.Count) text += " " + T("Summary.NetworkLoss");
+        else if (best is { Quick: false, Loss: > 7 }) text += " " + T("Summary.LossyBest");
         if (GamingMode) text += " " + T("Summary.Gaming");
         if (routerNote != "") text += " " + T("Summary.Router", routerNote);
         Stats.Text = text;
@@ -514,7 +522,9 @@ public sealed partial class MainWindow : Window
             await Measure(items, o.Parallel, "Status.Refining", gaming, token, s =>
             {
                 var ping = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? o.GamingPings : o.Pings, gaming ? 100 : 50, token);
-                return (ping, Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, true), false);
+                var answer = Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, true, 40);
+                if (answer.Avg >= 0) s.Modern = Standards.Check(s.UseDoh ? s.Doh : "", s.Ip, token).GetAwaiter().GetResult();
+                return (ping, answer, false);
             });
         }
         catch (OperationCanceledException) { }
@@ -589,6 +599,23 @@ public sealed partial class MainWindow : Window
 
     readonly Dictionary<string, CensorWindow> censorWindows = [];
     CancellationTokenSource? censorCts;
+
+    readonly Dictionary<string, InfoWindow> infoWindows = [];
+
+    void Info_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Server s) OpenInfo(s);
+    }
+
+    void OpenInfo(Server s)
+    {
+        if (!infoWindows.TryGetValue(s.Key, out var window))
+        {
+            infoWindows[s.Key] = window = new InfoWindow(s, Copy, () => OpenCensor(s));
+            window.Closed += (_, _) => infoWindows.Remove(s.Key);
+        }
+        window.Activate();
+    }
 
     void Censor_Click(object sender, RoutedEventArgs e)
     {
@@ -726,7 +753,7 @@ public sealed partial class MainWindow : Window
         }
         Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent && !s.InUse);
         Item(T("Context.CheckOne"), async () => await Check([s]), cts == null);
-        Item(T("Context.Details"), async () => await Details(s));
+        Item(T("Context.Details"), () => OpenInfo(s));
         Item(T("Censor.Title"), () => OpenCensor(s));
         menu.Items.Add(new MenuFlyoutSeparator());
         Item(T("Context.CopyIp"), () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
@@ -773,28 +800,6 @@ public sealed partial class MainWindow : Window
         dialog.XamlRoot = Content.XamlRoot;
         try { return await dialog.ShowAsync(); }
         finally { dialogOpen = false; }
-    }
-
-    async Task Details(Server s)
-    {
-        var lines = new List<string> { T("Details.Address", s.Ip == "" ? T("Value.No") : s.Ip) };
-        if (s.Ip2 != "") lines.Add(T("Details.Secondary", s.Ip2));
-        if (s.Doh != "") lines.Add($"DoH: {s.Doh}");
-        lines.Add("");
-        if (s.Answer == null) lines.Add(T("Details.Unchecked"));
-        else
-        {
-            if (!s.Quick) lines.Add(s.Ping is { } p
-                ? string.Join("\n", T("Details.Ping", p.Avg, p.Min, p.Max), T("Details.PingJitter", p.Jitter), T("Details.PacketLoss", p.Loss))
-                : T("Details.NoPing"));
-            lines.Add(s.Works ? string.Join("\n", T("Details.Answer", s.Answer.Avg), T("Details.AnswerJitter", s.Answer.Jitter), T("Details.Unanswered", s.Answer.Loss)) : T("Details.NoAnswer"));
-            lines.Add(T("Details.Score", s.Rating) + (s.Gaming ? " " + T("Details.ForGaming") : ""));
-        }
-        await Show(new ContentDialog
-        {
-            Title = s.Name, CloseButtonText = T("Close"),
-            Content = new ScrollViewer { Content = new TextBlock { Text = string.Join("\n", lines), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true } }
-        });
     }
 
     async void Add_Click(object sender, RoutedEventArgs e)

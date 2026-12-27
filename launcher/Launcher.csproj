@@ -4,7 +4,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>LoopDNS</AssemblyName>
-    <Version>1.6.1</Version>
+    <Version>1.7.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationIcon>..\app\app.ico</ApplicationIcon>

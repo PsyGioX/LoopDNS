@@ -26,7 +26,7 @@ public static class Probe
     }
 
     /// warmup: первый запрос каждого домена не считается, чтобы сервер успел положить ответ в кэш
-    public static DnsStats Dns(Func<string, double> ask, IReadOnlyList<string> domains, int rounds, CancellationToken token, bool warmup = false)
+    public static DnsStats Dns(Func<string, double> ask, IReadOnlyList<string> domains, int rounds, CancellationToken token, bool warmup = false, int pauseMs = 0)
     {
         if (warmup)
         {
@@ -40,17 +40,27 @@ public static class Probe
         }
         var ok = new List<double>();
         var sent = 0;
+        // разные сайты отвечают за разное время, поэтому джиттер считается по каждому отдельно
+        var last = new Dictionary<string, double>();
+        var changes = new List<double>();
         for (var r = 0; r < rounds; r++)
             foreach (var d in domains)
             {
                 token.ThrowIfCancellationRequested();
+                // пауза, чтобы сервер не принял серию запросов за атаку и не начал их отбрасывать
+                if (sent > 0 && pauseMs > 0) token.WaitHandle.WaitOne(pauseMs);
                 var ms = ask(d);
                 sent++;
-                if (ms >= 0) ok.Add(ms);
+                if (ms >= 0)
+                {
+                    ok.Add(ms);
+                    if (last.TryGetValue(d, out var before)) changes.Add(Math.Abs(ms - before));
+                    last[d] = ms;
+                }
                 else if (ok.Count == 0 && sent >= 3) return new(-1, 0, 100); // мёртвый сервер
             }
         if (ok.Count == 0) return new(-1, 0, 100);
-        return new(Median(ok), Jitter(ok), 100.0 * (sent - ok.Count) / sent);
+        return new(Median(ok), changes.Count == 0 ? 0 : Median(changes), 100.0 * (sent - ok.Count) / sent);
     }
 
     /// середина ряда: один случайный всплеск не портит результат, в отличие от среднего
@@ -78,12 +88,12 @@ public static class Probe
         {
             var p = ping ?? answer;
             if (p < 30 && jitter < 5 && loss == 0) return 3;
-            if (p < 60 && jitter < 15 && loss <= 5) return 2;
+            if (p < 60 && jitter < 15 && loss <= 7) return 2;
             return p < 100 && jitter < 30 && loss <= 10 ? 1 : 0;
         }
-        if (answer < 40 && loss == 0) return 3;
-        if (answer < 80 && loss <= 20) return 2;
-        return answer < 150 && loss <= 35 ? 1 : 0;
+        if (answer < 40 && jitter < 10 && loss == 0) return 3;
+        if (answer < 80 && jitter < 30 && loss <= 7) return 2;
+        return answer < 150 && loss <= 15 ? 1 : 0;
     }
 
     /// поле CSV; защита от формул, потому что названия приходят из чужого каталога

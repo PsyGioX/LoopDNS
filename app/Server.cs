@@ -38,6 +38,7 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public Brush CensorBrush => Censorship?.Level switch { Censor.Level.Green => Good, Censor.Level.Yellow => Fair, Censor.Level.Red => Bad, _ => Neutral };
     public string CensorTip => T("Censor.Level." + (Censorship?.Level ?? Censor.Level.Unknown));
     public bool Favorite;
+    public Standards.Report? Modern;
     public bool UseDoh;
     // результаты хранятся отдельно для каждого протокола и вида проверки, чтобы переключение их не стирало
     public record Snapshot(Probe.PingStats? Ping, Probe.DnsStats Answer, bool Quick);
@@ -68,19 +69,20 @@ public sealed class Server(string name, string code, string ip, string ip2, stri
     public bool Gaming => gaming;
     // перепроверенные серверы всегда выше тех, что прошли только отсев
     public double? Score => !Works ? null
-        : Quick ? 10_000_000 + Answer!.Avg
+        : Quick ? 10_000_000 + Answer!.Loss * 10_000 + Answer.Avg
         : Probe.Rank(Grade!.Value, Probe.Score(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Loss!.Value));
     int? Grade => Works ? Probe.Grade(Gaming, Answer!.Avg, PingMs, Jitter!.Value, Loss!.Value) : null;
 
     public string Address => UseDoh ? doh : ip;
     public string Subtitle => CountryName + (IsCurrent || InUse ? " · " + T("Server.InUse") : "");
+    public string InfoTip => T("Info.Title");
     public string StarTip => T(Favorite ? "Favorite.Remove" : "Favorite.Add");
     public string Star => Favorite ? "\uE735" : "\uE734";
     public string PingText => Answer is null || (Quick && Works) ? "—" : Ping is null ? T("Value.No") : T("Value.Ms", Ping.Avg);
     public string SpeedText => Answer is null ? "—" : Works ? T("Value.Ms", Answer.Avg) : T("Value.No");
     // звёздочка: в игровой проверке пинг закрыт, джиттер измерен по DNS
     public bool DnsJitter => Gaming && Ping is null && Works && !Quick;
-    public string JitterText => Jitter is { } j ? T("Value.Ms", j) + (DnsJitter ? "*" : "") : "—";
+    public string JitterText => !(Quick && Works) && Jitter is { } j ? T("Value.Ms", j) + (DnsJitter ? "*" : "") : "—";
     public string LossText => Loss is { } l ? $"{l:0}%" : "—";
     public string Rating => T(Answer is null ? "Rating.Unchecked" : Quick && Works ? "Rating.Quick" : Grade switch { 3 => "Rating.Great", 2 => "Rating.Good", 1 => "Rating.Fair", 0 => "Rating.Weak", _ => "Rating.Dead" });
     public Brush RatingBrush => Answer is null || (Quick && Works) ? Neutral : Grade switch { 3 or 2 => Good, 1 => Fair, _ => Bad };

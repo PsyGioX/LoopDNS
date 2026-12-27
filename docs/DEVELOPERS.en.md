@@ -57,4 +57,4 @@ No C# changes are needed. The one exception is `launcher/Program.cs`, which has 
 - **PowerShell scripts:** never insert translated text; an apostrophe would break the command.
 
 ## Manual check
-Build the app ([BUILD.md](BUILD.md)) and, for each language, look at: the main window wide and narrow, the “More” menu, the row menu, Details, Custom server, the Apply confirmation and My provider.
+Build the app ([BUILD.md](BUILD.md)) and, for each language, look at: the main window wide and narrow, the “More” menu, the row menu, the Info window, Custom server, the Apply confirmation and My provider.

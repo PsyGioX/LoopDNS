@@ -32,7 +32,7 @@ public static class Storage
 
     static readonly string ResultsFile = Path.Combine(Dir, "results.json");
 
-    public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer);
+    public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer, Standards.Report? Modern = null);
     public record Results(DateTime Time, List<Result> Items);
 
     public static void WriteResults(Results r) => Write(ResultsFile, new[] { JsonSerializer.Serialize(r) });
