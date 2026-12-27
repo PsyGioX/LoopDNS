@@ -86,8 +86,9 @@ public static class Censor
                 }
                 else
                 {
-                    using var udp = new UdpClient(AddressFamily.InterNetwork);
-                    udp.Connect(IPAddress.Parse(ip), 53);
+                    var server = IPAddress.Parse(ip);
+                    using var udp = new UdpClient(server.AddressFamily);
+                    udp.Connect(server, 53);
                     await udp.SendAsync(q, timeout.Token);
                     return Parse((await udp.ReceiveAsync(timeout.Token)).Buffer, q);
                 }

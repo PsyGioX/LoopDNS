@@ -43,7 +43,8 @@ public sealed partial class MainWindow : Window
     readonly HashSet<string> favorites = Storage.ReadFavorites();
     readonly Dictionary<string, string> settings = Storage.ReadSettings();
     CancellationTokenSource? cts;
-    string routerNote = "";
+    // адрес роутера, если DNS выдаёт он; отдельно для IPv4 и IPv6
+    string routerNote4 = "", routerNote6 = "";
     string sortKey = "score";
     bool descending, ready, compact, dialogOpen, busy;
 
@@ -99,7 +100,7 @@ public sealed partial class MainWindow : Window
         foreach (var s in servers)
             foreach (var r in byKey[s.Key])
             {
-                s.Results[(r.Doh, r.Gaming)] = new(r.Ping, r.Answer, r.Quick);
+                s.Results[(r.Doh ? Protocol.Doh : r.V6 ? Protocol.V6 : Protocol.V4, r.Gaming)] = new(r.Ping, r.Answer, r.Quick);
                 s.Modern ??= r.Modern;
                 found = true;
             }
@@ -110,7 +111,8 @@ public sealed partial class MainWindow : Window
     void SaveResults()
     {
         var items = servers.SelectMany(s => s.Results.Select(r =>
-            new Storage.Result(s.Key, r.Key.Doh, r.Key.Gaming, r.Value.Quick, r.Value.Ping, r.Value.Answer, s.Modern))).ToList();
+            new Storage.Result(s.Key, r.Key.Protocol == Protocol.Doh, r.Key.Gaming, r.Value.Quick, r.Value.Ping, r.Value.Answer, s.Modern,
+                r.Key.Protocol == Protocol.V6))).ToList();
         // пустым списком прошлые результаты не затираем
         if (items.Count > 0) Save(() => Storage.WriteResults(new(checkedAt, items)));
     }
@@ -120,7 +122,7 @@ public sealed partial class MainWindow : Window
     void LoadSettings()
     {
         int Index(string key, int count) => int.TryParse(Setting(key), out var i) && i >= 0 && i < count ? i : 0;
-        Mode.SelectedIndex = Index("mode", 2);
+        Mode.SelectedIndex = Index("mode", 3);
         Purpose.SelectedIndex = Index("purpose", Tags.Length);
         Order.SelectedIndex = Index("sort", SortKeys.Length);
         sortKey = SortKeys[Order.SelectedIndex];
@@ -141,7 +143,7 @@ public sealed partial class MainWindow : Window
             box.SelectedIndex = i;
         }
         Mode.Header = T("Mode");
-        Items(Mode, T("Mode.Plain"), "DoH");
+        Items(Mode, T("Mode.Plain"), "DoH", T("Mode.IPv6"));
         Purpose.Header = T("Purpose");
         Items(Purpose, T("Purpose.Any"), T("Purpose.Gaming"), T("Purpose.Privacy"), T("Purpose.AdBlock"), T("Purpose.Family"), T("Purpose.Security"), T("Purpose.Favorite"));
         Order.Header = T("Sort");
@@ -270,13 +272,37 @@ public sealed partial class MainWindow : Window
         {
             var p = line.Split(',');
             if (p.Length < 4 || line.StartsWith('#') || line.StartsWith("name,")) continue;
-            if (!trusted && !IsPublic(p[2])) continue;
-            yield return new Server(p[0].Length > 60 ? p[0][..60] : p[0], p[1], p[2],
-                trusted && p.Length > 5 ? p[5] : "", trusted ? p[3] : "", trusted && p.Length > 4 ? p[4] : "", trusted);
+            string Field(int i) => p.Length > i ? p[i] : "";
+            var ip = trusted || IsPublic(p[2]) ? p[2] : "";
+            var ip6 = Storage.Canonical6(Field(6));
+            if (!trusted && !IsPublic6(ip6)) ip6 = "";
+            if (!trusted && ip == "" && ip6 == "") continue;
+            yield return new Server(p[0].Length > 60 ? p[0][..60] : p[0], p[1], ip,
+                trusted ? Field(5) : "", trusted ? p[3] : "", trusted ? Field(4) : "", trusted,
+                ip6, trusted ? Storage.Canonical6(Field(7)) : "");
         }
     }
 
-    static Server FromEntry(Storage.Entry e) => new(e.Name, "", e.Ip, e.Ip2, e.Doh, "custom", false);
+    static Server FromEntry(Storage.Entry e) => new(e.Name, "", e.Ip, e.Ip2, e.Doh, "custom", false,
+        Storage.Canonical6(e.Ip6), Storage.Canonical6(e.Ip62));
+
+    // только обычные публичные адреса 2000::/3, кроме диапазона для примеров
+    static bool IsPublic6(string text)
+    {
+        if (!IPAddress.TryParse(text, out var ip) || ip.AddressFamily != AddressFamily.InterNetworkV6) return false;
+        var b = ip.GetAddressBytes();
+        return (b[0] & 0xE0) == 0x20 && !(b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8);
+    }
+
+    // есть ли у компьютера выход по IPv6
+    static bool HasIPv6() => NetworkInterface.GetAllNetworkInterfaces()
+        .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+        .Any(n => n.GetIPProperties().UnicastAddresses.Any(a => IsPublic6(a.Address.ToString())));
+
+    static List<string> SystemDns(AddressFamily family) => Adapters().SelectMany(n => n.GetIPProperties().DnsAddresses)
+        // fec0:: Windows подставляет сама, когда DNS по IPv6 не задан
+        .Where(a => a.AddressFamily == family && !a.IsIPv6SiteLocal)
+        .Select(a => a.ToString()).Distinct().ToList();
 
     static bool IsPublic(string text)
     {
@@ -306,20 +332,18 @@ public sealed partial class MainWindow : Window
     {
         var old = servers.Where(s => s.IsVirtual).ToDictionary(s => s.Key);
         servers.RemoveAll(s => s.IsVirtual);
-        foreach (var s in servers) s.InUse = false;
-        var current = Adapters().SelectMany(n => n.GetIPProperties().DnsAddresses)
-            .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
-            .Select(a => a.ToString()).Distinct().ToList();
+        foreach (var s in servers) s.InUse4 = s.InUse6 = false;
+        var current = SystemDns(AddressFamily.InterNetwork);
         var dhcp = DhcpDns().Where(a => !Provider.IsPrivate(a)).Select(a => a.ToString()).ToList();
-        routerNote = "";
+        routerNote4 = routerNote6 = "";
         if (current.Count > 0 && Provider.IsPrivate(IPAddress.Parse(current[0])))
-            routerNote = current[0];
+            routerNote4 = current[0];
         else if (current.Count > 0)
         {
             // известный сервер отмечаем на месте, чтобы не было двух одинаковых строк
             var known = servers.Where(s => s.Ip == current[0])
                 .OrderByDescending(s => s.Key == Setting("applied")).ThenByDescending(s => s.Trusted).FirstOrDefault();
-            if (known != null) known.InUse = true;
+            if (known != null) known.InUse4 = true;
             else
             {
                 Func<string> title = dhcp.Contains(current[0]) ? () => T("Server.CurrentFrom", Owner) : () => T("Server.Current");
@@ -329,6 +353,17 @@ public sealed partial class MainWindow : Window
         // DNS провайдера добавляем, только если его ещё нет в списке
         if (dhcp.Count > 0 && !current.Contains(dhcp[0]) && servers.All(s => s.Ip != dhcp[0]))
             servers.Insert(0, new Server("isp", "", dhcp[0], dhcp.ElementAtOrDefault(1) ?? "", "", "isp", true) { Title = () => T("Server.Isp", Owner) });
+        var current6 = SystemDns(AddressFamily.InterNetworkV6);
+        if (current6.Count > 0 && Provider.IsPrivate(IPAddress.Parse(current6[0])))
+            routerNote6 = current6[0];
+        else if (current6.Count > 0)
+        {
+            var known = servers.Where(s => s.Ip6 == current6[0])
+                .OrderByDescending(s => s.Key == Setting("applied")).ThenByDescending(s => s.Trusted).FirstOrDefault();
+            if (known != null) known.InUse6 = true;
+            else servers.Insert(0, new Server("current", "", "", "", "", "current", true,
+                current6[0], current6.ElementAtOrDefault(1) ?? "") { Title = () => T("Server.Current") });
+        }
         foreach (var s in servers.Where(s => s.IsVirtual))
             if (old.TryGetValue(s.Key, out var previous)) s.Keep(previous);
     }
@@ -369,17 +404,19 @@ public sealed partial class MainWindow : Window
         Country.SelectedIndex = Math.Max(0, countries.IndexOf(selected));
     }
 
+    Protocol Selected => (Protocol)Math.Max(0, Mode.SelectedIndex);
+
     bool GamingMode => Tags[Purpose.SelectedIndex] == "gaming";
 
     List<Server> Filtered()
     {
-        var doh = Mode.SelectedIndex == 1;
+        var protocol = Selected;
         var country = SelectedCountry;
         var q = Search.Text.Trim();
         var tag = Tags[Purpose.SelectedIndex];
-        return servers.Where(s => (doh ? s.Doh : s.Ip) != ""
+        return servers.Where(s => s.AddressFor(protocol) != ""
             && (s.IsPinned || ((tag == "favorite" ? s.Favorite : tag == "gaming" || s.Has(tag)) && (country == "" || s.CountryKey == country)))
-            && (s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || (doh ? s.Doh : s.Ip).Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+            && (s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || s.AddressFor(protocol).Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
     List<Server> Sort(List<Server> view)
@@ -443,14 +480,17 @@ public sealed partial class MainWindow : Window
     void Render()
     {
         if (!ready) return;
-        var doh = Mode.SelectedIndex == 1;
+        var protocol = Selected;
+        foreach (var s in servers) s.View(protocol, GamingMode);
         var view = Filtered();
         // прежние результаты не стираются: каждый режим показывает свои
-        foreach (var s in servers) s.View(doh, GamingMode);
         foreach (var s in view) s.Refresh();
-        var pinned = servers.FirstOrDefault(s => (s.InUse || s.IsCurrent) && (doh ? s.Doh : s.Ip) != "");
+        var pinned = servers.FirstOrDefault(s => (s.InUse || s.IsCurrent) && s.AddressFor(protocol) != "");
         pinned?.Refresh();
         Pinned.Content = pinned;
+        // шаблон строки без сервера рисует пустую кнопку, поэтому прячем его целиком
+        Pinned.Visibility = pinned == null ? Visibility.Collapsed : Visibility.Visible;
+        var routerNote = protocol == Protocol.V6 ? routerNote6 : routerNote4;
         PinnedTitle.Text = pinned != null ? T("Pinned.Title")
             : routerNote != "" ? T("Summary.Router", routerNote) : T("Pinned.None");
         var selected = List.SelectedItem;
@@ -483,7 +523,8 @@ public sealed partial class MainWindow : Window
         if (tested.Count >= 5 && tested.Count(s => s.Loss > 0) * 2 > tested.Count) text += " " + T("Summary.NetworkLoss");
         else if (best is { Quick: false, Loss: > 7 }) text += " " + T("Summary.LossyBest");
         if (GamingMode) text += " " + T("Summary.Gaming");
-        if (routerNote != "") text += " " + T("Summary.Router", routerNote);
+        var router = Selected == Protocol.V6 ? routerNote6 : routerNote4;
+        if (router != "") text += " " + T("Summary.Router", router);
         Stats.Text = text;
     }
 
@@ -497,6 +538,7 @@ public sealed partial class MainWindow : Window
     async Task Check(List<Server> items, bool full = false)
     {
         if (cts != null || items.Count == 0) return;
+        if (Selected == Protocol.V6 && !HasIPv6()) { Status.Text = T("Status.NoIPv6"); return; }
         using var source = cts = new CancellationTokenSource();
         var token = source.Token;
         var gaming = GamingMode;
@@ -521,9 +563,9 @@ public sealed partial class MainWindow : Window
             }
             await Measure(items, o.Parallel, "Status.Refining", gaming, token, s =>
             {
-                var ping = s.Ip == "" ? null : Probe.Ping(() => ld_ping(s.Ip), gaming ? o.GamingPings : o.Pings, gaming ? 100 : 50, token);
+                var ping = s.HostIp == "" ? null : Probe.Ping(() => ld_ping(s.HostIp), gaming ? o.GamingPings : o.Pings, gaming ? 100 : 50, token);
                 var answer = Probe.Dns(d => Ask(s, d), domains, o.Rounds, token, true, 40);
-                if (answer.Avg >= 0) s.Modern = Standards.Check(s.UseDoh ? s.Doh : "", s.Ip, token).GetAwaiter().GetResult();
+                if (answer.Avg >= 0) s.Modern = Standards.Check(s.Protocol == Protocol.Doh ? s.Doh : "", s.HostIp, token).GetAwaiter().GetResult();
                 return (ping, answer, false);
             });
         }
@@ -546,8 +588,8 @@ public sealed partial class MainWindow : Window
     async void Full_Click(object sender, RoutedEventArgs e)
     {
         if (cts != null) { Status.Text = T("Status.WaitCheck"); return; }
-        var doh = Mode.SelectedIndex == 1;
-        var count = servers.Count(s => (doh ? s.Doh : s.Ip) != "");
+        var protocol = Selected;
+        var count = servers.Count(s => s.AddressFor(protocol) != "");
         var dialog = new ContentDialog
         {
             Title = T("Menu.Full"),
@@ -636,8 +678,9 @@ public sealed partial class MainWindow : Window
     {
         var path = Path.Combine(AppContext.BaseDirectory, "data", "checksites.csv");
         var sites = Censor.ReadSites(File.ReadLines(path));
-        var doh = s.Doh != "" && (Mode.SelectedIndex == 1 || s.Ip == "") ? s.Doh : "";
-        s.Censorship = await Task.Run(() => Censor.Check(doh, s.Ip, sites, progress, token), token);
+        var ip = Selected == Protocol.V6 && s.Ip6 != "" ? s.Ip6 : s.Ip != "" ? s.Ip : s.Ip6;
+        var doh = s.Doh != "" && (Selected == Protocol.Doh || ip == "") ? s.Doh : "";
+        s.Censorship = await Task.Run(() => Censor.Check(doh, ip, sites, progress, token), token);
         s.Refresh();
         SaveCensorship();
     }
@@ -680,7 +723,7 @@ public sealed partial class MainWindow : Window
         finally { censorCts = null; }
     }
 
-    static double Ask(Server s, string domain) => s.UseDoh ? ld_doh(s.Doh, domain) : ld_dns(s.Ip, domain);
+    static double Ask(Server s, string domain) => s.Protocol == Protocol.Doh ? ld_doh(s.Doh, domain) : ld_dns(s.HostIp, domain);
 
     // ждём, пока интерфейс запишет все результаты из очереди
     Task Drained()
@@ -704,7 +747,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (token.IsCancellationRequested) return;
-                s.Results[(s.UseDoh, gaming)] = new(ping, answer, quick);
+                s.Results[(s.Protocol, gaming)] = new(ping, answer, quick);
                 s.Refresh();
                 Progress.Value = ++count;
                 var minutes = Math.Ceiling(time.Elapsed.TotalMinutes / count * (items.Count - count));
@@ -751,12 +794,13 @@ public sealed partial class MainWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Item(T("Apply"), () => Apply_Click(List, new()), s.Ip != "" && !s.IsCurrent && !s.InUse);
+        Item(T("Apply"), () => Apply_Click(List, new()), s.Addresses.Count > 0 && !s.IsCurrent && !s.InUse);
         Item(T("Context.CheckOne"), async () => await Check([s]), cts == null);
         Item(T("Context.Details"), () => OpenInfo(s));
         Item(T("Censor.Title"), () => OpenCensor(s));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item(T("Context.CopyIp"), () => Copy(s.Ip2 == "" ? s.Ip : $"{s.Ip}, {s.Ip2}"), s.Ip != "");
+        var copied = s.Protocol == Protocol.V6 ? new[] { s.Ip6, s.Ip62 } : new[] { s.Ip, s.Ip2 };
+        Item(T("Context.CopyIp"), () => Copy(string.Join(", ", copied.Where(a => a != ""))), copied[0] != "");
         Item(T("Context.CopyDoh"), () => Copy(s.Doh), s.Doh != "");
         Item(s.StarTip, () => Toggle(s), !s.IsVirtual);
         if (s.IsCustom) Item(T("Context.Remove"), () => Remove(s), cts == null);
@@ -809,16 +853,18 @@ public sealed partial class MainWindow : Window
         var name = Box(T("Add.Name"), T("Add.NameHint"));
         var ip = Box(T("Add.Ip"), "9.9.9.9");
         var ip2 = Box(T("Add.Ip2"), "149.112.112.112");
+        var ip6 = Box(T("Add.Ip6"), "2620:fe::fe");
+        var ip62 = Box(T("Add.Ip62"), "2620:fe::9");
         var doh = Box(T("Add.Doh"), "https://dns.example.com/dns-query");
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var panel = new StackPanel { Spacing = 8 };
-        foreach (var c in new UIElement[] { name, ip, ip2, doh, error }) panel.Children.Add(c);
+        foreach (var c in new UIElement[] { name, ip, ip2, ip6, ip62, doh, error }) panel.Children.Add(c);
         var dialog = new ContentDialog
         {
             Title = T("Add.Title"), Content = new ScrollViewer { Content = panel },
             PrimaryButtonText = T("Add.Button"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Primary
         };
-        Storage.Entry Read() => new(name.Text.Trim(), ip.Text.Trim(), ip2.Text.Trim(), doh.Text.Trim());
+        Storage.Entry Read() => new(name.Text.Trim(), ip.Text.Trim(), ip2.Text.Trim(), doh.Text.Trim(), ip6.Text.Trim(), ip62.Text.Trim());
         dialog.PrimaryButtonClick += (_, args) =>
         {
             var problem = Storage.Validate(Read());
@@ -874,14 +920,21 @@ public sealed partial class MainWindow : Window
     {
         // кнопка в карточке относится к лучшему серверу, остальное к выбранной строке
         var s = ReferenceEquals(sender, ApplyBest) ? BestShown() : List.SelectedItem as Server ?? BestShown();
-        if (s == null || !IPAddress.TryParse(s.Ip, out var ip)) { Status.Text = T("Status.PickServer"); return; }
+        if (s == null || s.Addresses.Count == 0) { Status.Text = T("Status.PickServer"); return; }
         if (s.IsCurrent) { Status.Text = T("Status.AlreadyUsed"); return; }
-        var ips = new List<IPAddress> { ip };
-        if (IPAddress.TryParse(s.Ip2, out var second)) ips.Add(second);
+        // записываются и IPv4, и IPv6: иначе часть запросов пойдёт на прежний DNS
+        var ips = s.Addresses.Select(IPAddress.Parse).ToList();
+        // на адаптере с выключенным IPv6 запись таких адресов закончилась бы ошибкой
+        if (!Adapters().All(n => n.Supports(NetworkInterfaceComponent.IPv6)))
+            ips.RemoveAll(a => a.AddressFamily == AddressFamily.InterNetworkV6);
+        if (ips.Count == 0) { Status.Text = T("Status.NoIPv6"); return; }
+        var warning = s.Trusted ? T("Confirm.Trusted") : T("Confirm.Untrusted");
+        if (s.Ip6 == "" && HasIPv6()) warning += "\n\n" + T("Confirm.NoIPv6");
+        if (s.Ip == "") warning += "\n\n" + T("Confirm.NoIPv4");
         var dialog = new ContentDialog
         {
             Title = T("Confirm.Title", s.Name, string.Join(", ", ips)),
-            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = s.Trusted ? T("Confirm.Trusted") : T("Confirm.Untrusted") },
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = warning },
             PrimaryButtonText = T("Confirm.Apply"), CloseButtonText = T("Cancel"), DefaultButton = ContentDialogButton.Close
         };
         if (await Show(dialog) != ContentDialogResult.Primary) return;

@@ -51,7 +51,12 @@ static class Network
         var list = List(ips.Select(i => i.ToString()));
         var code = await Elevated(string.Concat(active.Select(id => For(id, $"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({list})"))));
         Report(active, code, log);
-        return code == 0 && active.All(id => ips.All(ip => Static(id).Contains(ip.ToString()))) ? T("Net.Applied", string.Join(", ", ips)) : T("Net.NotChanged");
+        return code == 0 && active.All(id =>
+        {
+            // сравниваем адреса, а не строки: IPv6 можно записать по-разному
+            var set = Static(id).Select(d => IPAddress.TryParse(d, out var a) ? a : null).ToList();
+            return ips.All(set.Contains);
+        }) ? T("Net.Applied", string.Join(", ", ips)) : T("Net.NotChanged");
     }
 
     public static async Task<string> Restore(Action<string> log)

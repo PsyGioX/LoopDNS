@@ -38,14 +38,15 @@ sealed class InfoWindow : Window
         panel.Children.Add(body);
 
         // владелец сети узнаётся по кнопке: для этого адрес сервера уходит в RIPEstat
-        if (IPAddress.TryParse(server.Ip, out var ip) && !Provider.IsPrivate(ip))
+        var host = server.Ip != "" ? server.Ip : server.Ip6;
+        if (IPAddress.TryParse(host, out var ip) && !Provider.IsPrivate(ip))
         {
             var ask = new Button { Content = T("Info.Owner") };
             ask.Click += async (_, _) =>
             {
                 ask.IsEnabled = false;
                 owner.Text = T("Info.OwnerWait");
-                var network = await Provider.Owner(server.Ip);
+                var network = await Provider.Owner(host);
                 owner.Text = network == null ? T("Info.OwnerFailed") : T("Info.OwnerResult", network.Name, network.Asn);
                 ask.IsEnabled = network == null;
             };
@@ -97,12 +98,14 @@ sealed class InfoWindow : Window
 
         Address(T("Add.Ip"), server.Ip);
         Address(T("Add.Ip2"), server.Ip2);
+        Address(T("Details.Ip6"), server.Ip6);
+        Address(T("Details.Ip62"), server.Ip62);
         Address("DoH", server.Doh);
 
         var results = new List<string>();
-        foreach (var ((doh, gaming), r) in server.Results.OrderBy(r => r.Key.Doh).ThenBy(r => r.Key.Gaming))
+        foreach (var ((protocol, gaming), r) in server.Results.OrderBy(r => r.Key.Protocol).ThenBy(r => r.Key.Gaming))
         {
-            var mode = (doh ? "DoH" : T("Mode.Plain")) + (gaming ? " " + T("Details.ForGaming") : "");
+            var mode = (protocol switch { Protocol.Doh => "DoH", Protocol.V6 => T("Mode.IPv6"), _ => T("Mode.Plain") }) + (gaming ? " " + T("Details.ForGaming") : "");
             if (r.Answer.Avg < 0) { results.Add($"{mode}: {T("Details.NoAnswer")}"); continue; }
             var ping = r.Quick ? "—" : r.Ping == null ? T("Value.No") : T("Value.Ms", r.Ping.Avg);
             var jitter = r.Quick ? "—" : T("Value.Ms", gaming && r.Ping != null ? r.Ping.Jitter : r.Answer.Jitter);

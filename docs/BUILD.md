@@ -29,9 +29,9 @@
 ## Добавить сервер в список
 Строка в `data/providers.csv`:
 
-    name,country,ip,doh,tags,ip2
+    name,country,ip,doh,tags,ip2,ip6,ip62
 
-`country` — двухбуквенный код или `Global`. Пустые поля допускаются, запятые внутри значений — нет. Метки через пробел: `gaming`, `privacy`, `adblock`, `family`, `security`.
+`country` — двухбуквенный код или `Global`. Пустые поля допускаются, запятые внутри значений — нет. `ip6` и `ip62` — основной и запасной IPv6. Метки через пробел: `gaming`, `privacy`, `adblock`, `family`, `security`.
 
 ## Выпуск версии
 1. Поменяйте номер в `app/LoopDNS.csproj`, `app/app.manifest`, `core/Cargo.toml` и `launcher/Launcher.csproj`.

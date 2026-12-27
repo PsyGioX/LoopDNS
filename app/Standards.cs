@@ -69,8 +69,9 @@ public static class Standards
             timeout.CancelAfter(2500);
             if (tcp)
             {
-                using var client = new TcpClient(AddressFamily.InterNetwork);
-                await client.ConnectAsync(IPAddress.Parse(ip), 53, timeout.Token);
+                var server = IPAddress.Parse(ip);
+                using var client = new TcpClient(server.AddressFamily);
+                await client.ConnectAsync(server, 53, timeout.Token);
                 var stream = client.GetStream();
                 await stream.WriteAsync((byte[])[(byte)(q.Length >> 8), (byte)q.Length, .. q], timeout.Token);
                 var size = new byte[2];
@@ -86,8 +87,9 @@ public static class Standards
                 using var response = await http.PostAsync(doh, body, timeout.Token);
                 return response.IsSuccessStatusCode ? Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token), q) : null;
             }
-            using var udp = new UdpClient(AddressFamily.InterNetwork);
-            udp.Connect(IPAddress.Parse(ip), 53);
+            var target = IPAddress.Parse(ip);
+            using var udp = new UdpClient(target.AddressFamily);
+            udp.Connect(target, 53);
             await udp.SendAsync(q, timeout.Token);
             return Parse((await udp.ReceiveAsync(timeout.Token)).Buffer, q);
         }
@@ -103,7 +105,7 @@ public static class Standards
         if (ip == "") return null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(2000);
-        using var client = new TcpClient(AddressFamily.InterNetwork);
+        using var client = new TcpClient(ip.Contains(':') ? AddressFamily.InterNetworkV6 : AddressFamily.InterNetwork);
         try
         {
             await client.ConnectAsync(IPAddress.Parse(ip), port, timeout.Token);

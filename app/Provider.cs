@@ -21,6 +21,8 @@ public static class Provider
     public static bool IsPrivate(IPAddress ip)
     {
         var b = ip.GetAddressBytes();
+        // IPv6 внутри сети: loopback, fe80::/10, fec0::/10, fc00::/7
+        if (b.Length == 16) return IPAddress.IsLoopback(ip) || ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || (b[0] & 0xFE) == 0xFC;
         return b.Length == 4 && (b[0] is 10 or 127 || (b[0] == 172 && b[1] is >= 16 and <= 31)
             || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127));
     }

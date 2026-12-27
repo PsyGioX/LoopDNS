@@ -224,5 +224,14 @@
   "Info.Owner": "Sprawdź właściciela sieci (RIPEstat otrzyma adres serwera)",
   "Info.OwnerWait": "Sprawdzanie…",
   "Info.OwnerFailed": "Nie udało się ustalić właściciela.",
-  "Info.OwnerResult": "Właściciel sieci: {0} ({1})"
+  "Info.OwnerResult": "Właściciel sieci: {0} ({1})",
+  "Mode.IPv6": "DNS po IPv6",
+  "Add.Ip6": "Podstawowy IPv6 (opcjonalnie)",
+  "Add.Ip62": "Zapasowy IPv6 (opcjonalnie)",
+  "Invalid.Ip6": "Sprawdź adres IPv6, np. 2620:fe::fe. Zapasowy tylko razem z podstawowym.",
+  "Status.NoIPv6": "IPv6 nie jest dostępne na tym komputerze.",
+  "Confirm.NoIPv6": "Ten serwer nie ma IPv6: zapytania po IPv6 mogą nadal trafiać do poprzedniego DNS.",
+  "Confirm.NoIPv4": "Ten serwer nie ma IPv4: zapytania po IPv4 nadal będą trafiać do poprzedniego DNS.",
+  "Details.Ip6": "Podstawowy IPv6",
+  "Details.Ip62": "Zapasowy IPv6"
 }

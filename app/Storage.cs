@@ -32,7 +32,7 @@ public static class Storage
 
     static readonly string ResultsFile = Path.Combine(Dir, "results.json");
 
-    public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer, Standards.Report? Modern = null);
+    public record Result(string Key, bool Doh, bool Gaming, bool Quick, Probe.PingStats? Ping, Probe.DnsStats Answer, Standards.Report? Modern = null, bool V6 = false);
     public record Results(DateTime Time, List<Result> Items);
 
     public static void WriteResults(Results r) => Write(ResultsFile, new[] { JsonSerializer.Serialize(r) });
@@ -72,20 +72,29 @@ public static class Storage
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
-    public record Entry(string Name, string Ip, string Ip2, string Doh);
+    public record Entry(string Name, string Ip, string Ip2, string Doh, string Ip6 = "", string Ip62 = "");
 
     public static bool IsIPv4(string s) =>
         IPAddress.TryParse(s, out var a) && a.AddressFamily == AddressFamily.InterNetwork && a.ToString() == s;
+
+    /// IPv6 без номера интерфейса (%12)
+    public static bool IsIPv6(string s) =>
+        !s.Contains('%') && !s.Contains('[') && IPAddress.TryParse(s, out var a) && a.AddressFamily == AddressFamily.InterNetworkV6;
+
+    /// одна запись на каждый адрес, чтобы их можно было сравнивать строками
+    public static string Canonical6(string s) => IsIPv6(s) ? IPAddress.Parse(s).ToString() : "";
 
     /// null = всё верно, иначе текст ошибки
     public static string? Validate(Entry e)
     {
         if (e.Name.Length is 0 or > 60 || e.Name.Contains(',') || e.Name.Any(char.IsControl)) return T("Invalid.Name");
-        if (e.Ip == "" && e.Doh == "") return T("Invalid.Empty");
+        if (e.Ip == "" && e.Doh == "" && e.Ip6 == "") return T("Invalid.Empty");
         if (e.Ip != "" && !IsIPv4(e.Ip)) return T("Invalid.Ip");
         if (e.Ip2 != "" && (e.Ip == "" || !IsIPv4(e.Ip2))) return T("Invalid.Ip2");
         if (e.Doh != "" && !(e.Doh.StartsWith("https://") && !e.Doh.Contains(',') && Uri.TryCreate(e.Doh, UriKind.Absolute, out _)))
             return T("Invalid.Doh");
+        if (e.Ip6 != "" && !IsIPv6(e.Ip6)) return T("Invalid.Ip6");
+        if (e.Ip62 != "" && (e.Ip6 == "" || !IsIPv6(e.Ip62))) return T("Invalid.Ip6");
         return null;
     }
 
@@ -100,14 +109,14 @@ public static class Storage
         try
         {
             if (!File.Exists(Custom)) return [];
-            return File.ReadLines(Custom).Select(l => l.Split(',')).Where(p => p.Length == 4)
-                .Select(p => new Entry(p[0], p[1], p[2], p[3])).Where(e => Validate(e) == null).ToList();
+            return File.ReadLines(Custom).Select(l => l.Split(',')).Where(p => p.Length is 4 or 6)
+                .Select(p => new Entry(p[0], p[1], p[2], p[3], p.ElementAtOrDefault(4) ?? "", p.ElementAtOrDefault(5) ?? "")).Where(e => Validate(e) == null).ToList();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     public static void WriteFavorites(IEnumerable<string> keys) => Write(Favorites, keys);
-    public static void WriteCustom(IEnumerable<Entry> list) => Write(Custom, list.Select(e => $"{e.Name},{e.Ip},{e.Ip2},{e.Doh}"));
+    public static void WriteCustom(IEnumerable<Entry> list) => Write(Custom, list.Select(e => $"{e.Name},{e.Ip},{e.Ip2},{e.Doh},{e.Ip6},{e.Ip62}"));
 
     static void Write(string path, IEnumerable<string> lines)
     {

@@ -35,11 +35,14 @@ jobs:
         run: |
           Invoke-WebRequest https://public-dns.info/nameservers.csv -OutFile all.csv
           $rows = Import-Csv all.csv |
-            Where-Object { $_.ip_address -notmatch ':' -and [double]$_.reliability -ge 0.95 } |
+            Where-Object { $_.ip_address -notmatch '%' -and [double]$_.reliability -ge 0.95 } |
             ForEach-Object {
               $n = if ($_.as_org) { $_.as_org } elseif ($_.name) { $_.name } else { $_.ip_address }
               $clean = { param($s) $s -replace '[,\r\n"]', ' ' }
-              "$(& $clean $n),$(& $clean $_.country_code),$(& $clean $_.ip_address),"
+              # IPv4 идёт в 3-й столбец, IPv6 в 7-й
+              $a = & $clean $_.ip_address
+              $tail = if ($a -match ':') { ",,,,,$a" } else { ",$a," }
+              "$(& $clean $n),$(& $clean $_.country_code)$tail"
             }
           if (-not $rows) { throw 'Каталог пуст' }
           $rows | Set-Content catalog.csv -Encoding utf8

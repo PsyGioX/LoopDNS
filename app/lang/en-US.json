@@ -224,5 +224,14 @@
   "Info.Owner": "Look up the network owner (RIPEstat receives the server address)",
   "Info.OwnerWait": "Looking up…",
   "Info.OwnerFailed": "Could not find the owner.",
-  "Info.OwnerResult": "Network owner: {0} ({1})"
+  "Info.OwnerResult": "Network owner: {0} ({1})",
+  "Mode.IPv6": "DNS over IPv6",
+  "Add.Ip6": "Primary IPv6 (optional)",
+  "Add.Ip62": "Secondary IPv6 (optional)",
+  "Invalid.Ip6": "Check the IPv6 address, e.g. 2620:fe::fe. A secondary one needs a primary.",
+  "Status.NoIPv6": "IPv6 is not available on this computer.",
+  "Confirm.NoIPv6": "This server has no IPv6: queries over IPv6 may keep going to your previous DNS.",
+  "Confirm.NoIPv4": "This server has no IPv4: queries over IPv4 will keep going to your previous DNS.",
+  "Details.Ip6": "Primary IPv6",
+  "Details.Ip62": "Secondary IPv6"
 }

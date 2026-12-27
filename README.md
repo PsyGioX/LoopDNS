@@ -110,7 +110,8 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 
 ### Управление DNS в Windows
 
-- Применение основного и дополнительного IPv4-адресов DNS.
+- Применение основного и дополнительного DNS-адресов, IPv4 и IPv6.
+- Отдельный режим проверки DNS по IPv6.
 - Подтверждение перед применением.
 - Сохранение прежних настроек и возможность их восстановить.
 - Возврат к автоматическому DNS от роутера или провайдера.
@@ -119,7 +120,7 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 ### Остальные функции
 
 - Избранные серверы.
-- Добавление собственных DNS-серверов: IPv4 или DoH-адрес.
+- Добавление собственных DNS-серверов: IPv4, IPv6 или DoH-адрес.
 - Экспорт результатов проверки в CSV.
 - Настройка количества замеров и параллельных проверок.
 - Отдельное сохранение результатов обычного DNS, DoH и игрового режима.
@@ -145,8 +146,8 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 ## Что важно знать перед применением
 
 - Игровой режим измеряет работу DNS с игровыми сервисами. **Он не уменьшает пинг внутри сетевого матча**.
-- В режиме DoH программа проверяет зашифрованный DNS, но кнопка применения устанавливает обычные IPv4 DNS-адреса Windows. Для системного DoH настройте соответствующий сервер отдельно в параметрах Windows.
-- При применении меняются IPv4 DNS-настройки активных Ethernet- и Wi-Fi-адаптеров. IPv6 DNS этим действием не меняется.
+- В режиме DoH программа проверяет зашифрованный DNS, но кнопка применения устанавливает обычные DNS-адреса Windows (IPv4 и IPv6). Для системного DoH настройте соответствующий сервер отдельно в параметрах Windows.
+- При применении меняются DNS-настройки активных Ethernet- и Wi-Fi-адаптеров. Если у выбранного сервера нет адреса IPv6, настройки IPv6 DNS не меняются.
 - Результаты зависят от вашего провайдера, маршрута, VPN, текущей сети и состояния серверов. После смены сети запустите проверку ещё раз.
 - В рабочей, учебной или управляемой VPN-сети не меняйте DNS без разрешения администратора сети.
 
@@ -168,7 +169,7 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 - При проверке блокировок тестируемый DNS, а также DNS Cloudflare и Google получают запросы о доменах из списка проверки.
 - Владелец выбранного DNS может видеть домены, которые вы через него запрашиваете.
 
-Есть и ограничения, о которых стоит помнить: приложение не подписано сертификатом Windows; обычный DNS не шифруется; применение IPv4 DNS не меняет IPv6 DNS. Подробное описание рисков, сетевых запросов и известных ограничений находится в [SECURITY.md](SECURITY.md).
+Есть и ограничения, о которых стоит помнить: приложение не подписано сертификатом Windows; обычный DNS не шифруется; сервер без IPv6 не заменяет ваш IPv6 DNS. Подробное описание рисков, сетевых запросов и известных ограничений находится в [SECURITY.md](SECURITY.md).
 
 Если Windows SmartScreen покажет предупреждение, это связано с отсутствием подписи приложения. Проверить происхождение архива можно через GitHub CLI:
 
@@ -322,7 +323,8 @@ NetFreedom supports Windows and Linux. Which mode works depends on the type of b
 
 ### Manage Windows DNS settings
 
-- Apply primary and secondary IPv4 DNS addresses.
+- Apply primary and secondary DNS addresses, IPv4 and IPv6.
+- A separate test mode for DNS over IPv6.
 - Confirm before changing system settings.
 - Save the previous DNS settings so you can restore them.
 - Switch back to automatic DNS from your router or ISP.
@@ -331,7 +333,7 @@ NetFreedom supports Windows and Linux. Which mode works depends on the type of b
 ### More useful tools
 
 - Mark servers as favorites.
-- Add custom DNS servers using an IPv4 address or a DoH URL.
+- Add custom DNS servers using an IPv4 address, an IPv6 address or a DoH URL.
 - Export test results to CSV.
 - Adjust the number of tests and concurrent checks.
 - Keep regular DNS, DoH, and gaming test results separately.
@@ -357,8 +359,8 @@ To undo the change, use **More → Restore previous DNS**.
 ## Things worth knowing
 
 - Gaming mode tests DNS against gaming services. **It does not reduce your ping inside an online match**.
-- DoH mode tests encrypted DNS, but the apply action sets regular IPv4 DNS addresses in Windows. To use system-wide DoH, configure it separately in Windows settings.
-- Applying a server changes IPv4 DNS settings on active Ethernet and Wi-Fi adapters. It does not change IPv6 DNS.
+- DoH mode tests encrypted DNS, but the apply action sets regular DNS addresses (IPv4 and IPv6) in Windows. To use system-wide DoH, configure it separately in Windows settings.
+- Applying a server changes DNS settings on active Ethernet and Wi-Fi adapters. If the selected server has no IPv6 address, IPv6 DNS settings are left unchanged.
 - Results depend on your ISP, network route, VPN, current connection, and server availability. Run the test again after changing networks.
 - Do not change DNS on a work, school, or VPN-managed network unless your network administrator allows it.
 
@@ -380,7 +382,7 @@ LoopDNS does not include built-in telemetry. Network tests still send requests t
 - During blocking checks, the tested DNS server and Cloudflare and Google DNS receive queries for domains in the test list.
 - The operator of the DNS server you choose may be able to see the domain names you look up through that server.
 
-There are also limitations to keep in mind: the app is not signed with a Windows code-signing certificate; regular DNS is not encrypted; and applying IPv4 DNS does not change IPv6 DNS. See [SECURITY.md](SECURITY.md) for the full explanation of network requests, risks, and known limitations.
+There are also limitations to keep in mind: the app is not signed with a Windows code-signing certificate; regular DNS is not encrypted; and a server without IPv6 does not replace your IPv6 DNS. See [SECURITY.md](SECURITY.md) for the full explanation of network requests, risks, and known limitations.
 
 If Windows SmartScreen displays a warning, it is related to the app not having a code-signing certificate. You can verify where the release archive was built with GitHub CLI:
 
