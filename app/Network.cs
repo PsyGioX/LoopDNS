@@ -13,7 +13,7 @@ static class Network
     static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LoopDNS");
     static readonly string Backup = Path.Combine(Dir, "backup.json");
 
-    static List<Guid> Active() => NetworkInterface.GetAllNetworkInterfaces()
+    internal static List<Guid> Active() => NetworkInterface.GetAllNetworkInterfaces()
         .Where(n => n.OperationalStatus == OperationalStatus.Up
             && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
             && n.GetIPProperties().GatewayAddresses.Count > 0)
@@ -31,7 +31,7 @@ static class Network
     // файл доступен пользователю, поэтому каждое значение проверяется заново
     static string List(IEnumerable<string> ips) => string.Join(",", ips.Select(i => $"'{IPAddress.Parse(i)}'"));
 
-    static string For(Guid id, string body) =>
+    internal static string For(Guid id, string body) =>
         $"$a = Get-NetAdapter | Where-Object {{ [guid]$_.InterfaceGuid -eq [guid]'{id}' }}; if ($a) {{ {body} }} else {{ $missing = $true }}; ";
 
     public static async Task<string> Apply(IReadOnlyList<IPAddress> ips, Action<string> log)
@@ -109,8 +109,23 @@ static class Network
 
     static string lastError = "";
 
+    /// одна строка ответа PowerShell; пусто, если команда не удалась
+    internal static async Task<string> Query(string command)
+    {
+        var exe = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        var script = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:PSModulePath = $PSHOME + '\\Modules'; " + command;
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        using var p = Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -EncodedCommand " + encoded)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+        })!;
+        var text = await p.StandardOutput.ReadToEndAsync();
+        await p.WaitForExitAsync();
+        return p.ExitCode == 0 ? text.Trim() : "";
+    }
+
     // программа уже запущена с правами администратора, поэтому повторного запроса нет
-    static async Task<int?> Elevated(string body)
+    internal static async Task<int?> Elevated(string body)
     {
         lastError = "";
         var script = "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $env:PSModulePath = $PSHOME + '\\Modules'; $missing = $false; " +

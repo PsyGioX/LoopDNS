@@ -84,6 +84,7 @@ public sealed partial class MainWindow : Window
             SaveSettings();
             SaveResults();
             censorCts?.Cancel();
+            tuneWindow?.Close();
             foreach (var w in censorWindows.Values.ToList()) w.Close();
             foreach (var w in infoWindows.Values.ToList()) w.Close();
         };
@@ -158,6 +159,7 @@ public sealed partial class MainWindow : Window
         MenuOptions.Text = T("Menu.Options");
         MenuCensor.Text = T("Menu.Censor");
         MenuUpdate.Text = T("Menu.Update");
+        MenuTune.Text = T("Menu.Tune");
         CensorHeader.Text = T("Column.Censor");
         InfoHeader.Text = T("Column.Info");
         MenuAdd.Text = T("Menu.Add");
@@ -209,6 +211,7 @@ public sealed partial class MainWindow : Window
         ready = false;
         foreach (var w in censorWindows.Values.ToList()) w.Close();
         foreach (var w in infoWindows.Values.ToList()) w.Close();
+        tuneWindow?.Close();
         Loc.Use(code);
         ApplyTexts();
         FillCountries(country);
@@ -272,6 +275,18 @@ public sealed partial class MainWindow : Window
         var catalog = File.Exists(updated) && (!File.Exists(bundled) || File.GetLastWriteTimeUtc(updated) > File.GetLastWriteTimeUtc(bundled))
             ? updated : bundled;
         return Load("providers.csv", true).Concat(Load(catalog, false)).Concat(Storage.ReadCustom().Select(FromEntry)).ToList();
+    }
+
+    TuneWindow? tuneWindow;
+
+    void Tune_Click(object sender, RoutedEventArgs e)
+    {
+        if (tuneWindow == null)
+        {
+            tuneWindow = new TuneWindow(() => cts != null || censorCts != null || busy);
+            tuneWindow.Closed += (_, _) => tuneWindow = null;
+        }
+        tuneWindow.Activate();
     }
 
     async void Update_Click(object sender, RoutedEventArgs e)
