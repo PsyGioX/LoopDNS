@@ -85,6 +85,7 @@ public sealed partial class MainWindow : Window
             SaveResults();
             censorCts?.Cancel();
             tuneWindow?.Close();
+            systemWindow?.Close();
             foreach (var w in censorWindows.Values.ToList()) w.Close();
             foreach (var w in infoWindows.Values.ToList()) w.Close();
         };
@@ -160,6 +161,7 @@ public sealed partial class MainWindow : Window
         MenuCensor.Text = T("Menu.Censor");
         MenuUpdate.Text = T("Menu.Update");
         MenuTune.Text = T("Menu.Tune");
+        MenuSystem.Text = T("Menu.System");
         CensorHeader.Text = T("Column.Censor");
         InfoHeader.Text = T("Column.Info");
         MenuAdd.Text = T("Menu.Add");
@@ -212,6 +214,7 @@ public sealed partial class MainWindow : Window
         foreach (var w in censorWindows.Values.ToList()) w.Close();
         foreach (var w in infoWindows.Values.ToList()) w.Close();
         tuneWindow?.Close();
+        systemWindow?.Close();
         Loc.Use(code);
         ApplyTexts();
         FillCountries(country);
@@ -278,6 +281,17 @@ public sealed partial class MainWindow : Window
     }
 
     TuneWindow? tuneWindow;
+    SystemWindow? systemWindow;
+
+    void System_Click(object sender, RoutedEventArgs e)
+    {
+        if (systemWindow == null)
+        {
+            systemWindow = new SystemWindow();
+            systemWindow.Closed += (_, _) => systemWindow = null;
+        }
+        systemWindow.Activate();
+    }
 
     void Tune_Click(object sender, RoutedEventArgs e)
     {

@@ -62,6 +62,8 @@ LoopDNS — небольшая программа для Windows, которая
 - Сравнение с DNS, который используется сейчас, и DNS вашего провайдера.
 - Быстрая проверка списка и отдельная точная проверка выбранного сервера.
 - Полная проверка каталога, если нужно сравнить все доступные варианты.
+- Обновление каталога серверов прямо из программы.
+- Диагностика, если DNS перестают отвечать во время проверки.
 
 ### Разные задачи — разные проверки
 
@@ -117,6 +119,16 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 - Возврат к автоматическому DNS от роутера или провайдера.
 - Очистка системного DNS-кэша.
 
+### Оптимизация трафика
+
+«Ещё → Оптимизация трафика»: наборы для игр, стриминга и звонков или больших загрузок (автонастройка окна TCP, модерация прерываний адаптера, лимит фоновых загрузок Windows) и тест задержки под нагрузкой, чтобы сравнить «до» и «после».
+
+### Оптимизация системы
+
+«Ещё → Оптимизация системы»: отключение служб по вашему выбору (в том числе индексации поиска), максимальная производительность процессора и активные все ядра. Защитник, брандмауэр, обновления, сеть и звук отключить нельзя.
+
+Прежние значения в обоих окнах сохраняются: кнопка **«Вернуть как было»** восстанавливает их. Заметного прироста FPS или меньшего пинга эти настройки не обещают.
+
 ### Остальные функции
 
 - Избранные серверы.
@@ -141,7 +153,9 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 
 Чтобы отменить изменение, откройте **«Ещё → Вернуть DNS как было»**.
 
-> Для изменения системных DNS-настроек нужны права администратора. Если хотите просто сравнить серверы, менять DNS в Windows не обязательно.
+> Для изменения настроек Windows нужны права администратора. Если хотите просто сравнить серверы, ничего менять не обязательно.
+>
+> Перед удалением программы нажмите «Вернуть как было» в окнах оптимизации и «Вернуть DNS как было», если что-то меняли.
 
 ## Что важно знать перед применением
 
@@ -157,7 +171,7 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 |---|---|
 | Операционная система | Windows 10 версии 2004 или новее, либо Windows 11 |
 | Архитектура | 64-bit (x64) |
-| Права администратора | Нужны для изменения DNS |
+| Права администратора | Нужны для изменения DNS, сети, служб и питания |
 | .NET Runtime | Отдельная установка для готовой версии не требуется |
 
 ## Безопасность и приватность
@@ -168,6 +182,8 @@ NetFreedom рассчитан на Windows и Linux. Какой режим ср�
 - При нажатии «Мой провайдер» внешние сервисы получают запросы, необходимые для определения вашей сети и DNS.
 - При проверке блокировок тестируемый DNS, а также DNS Cloudflare и Google получают запросы о доменах из списка проверки.
 - Владелец выбранного DNS может видеть домены, которые вы через него запрашиваете.
+- Тест задержки под нагрузкой обменивается данными с speed.cloudflare.com и расходует до 600 МБ трафика.
+- «Обновить список DNS» скачивает каталог с public-dns.info.
 
 Есть и ограничения, о которых стоит помнить: приложение не подписано сертификатом Windows; обычный DNS не шифруется; сервер без IPv6 не заменяет ваш IPv6 DNS. Подробное описание рисков, сетевых запросов и известных ограничений находится в [SECURITY.md](SECURITY.md).
 
@@ -277,6 +293,8 @@ Open a server's information window to see its addresses, purpose, test results, 
 - Compare public servers with your current DNS and your ISP's DNS.
 - Run a quick test or test one server in detail.
 - Run a full catalog test when you want to compare all available servers.
+- Update the server catalog from inside the app.
+- Get diagnostics if DNS servers stop replying during a test.
 
 ### Pick a purpose
 
@@ -330,6 +348,16 @@ NetFreedom supports Windows and Linux. Which mode works depends on the type of b
 - Switch back to automatic DNS from your router or ISP.
 - Clear the Windows DNS cache.
 
+### Traffic optimization
+
+**More → Traffic optimization** offers presets for gaming, streaming and calls, or large downloads (TCP receive window auto-tuning, adapter interrupt moderation, a limit on Windows background downloads), plus a latency-under-load test to compare before and after.
+
+### System optimization
+
+**More → System optimization** turns off the services you choose (including search indexing), sets maximum processor performance and keeps all cores active. Defender, the firewall, updates, networking and audio cannot be turned off.
+
+Both windows save the previous values, and **Restore previous** brings them back. These settings do not promise a noticeably higher FPS or a lower ping.
+
 ### More useful tools
 
 - Mark servers as favorites.
@@ -354,7 +382,9 @@ NetFreedom supports Windows and Linux. Which mode works depends on the type of b
 
 To undo the change, use **More → Restore previous DNS**.
 
-> Administrator rights are required to change system DNS settings. You can test and compare servers without applying any changes to Windows.
+> Administrator rights are required to change Windows settings. You can test and compare servers without changing anything.
+>
+> Before removing the app, use **Restore previous** in the optimization windows and **Restore previous DNS** if you changed anything.
 
 ## Things worth knowing
 
@@ -370,7 +400,7 @@ To undo the change, use **More → Restore previous DNS**.
 |---|---|
 | Operating system | Windows 10 version 2004 or later, or Windows 11 |
 | Architecture | 64-bit (x64) |
-| Administrator rights | Required to change DNS |
+| Administrator rights | Required to change DNS, network, services and power settings |
 | .NET Runtime | No separate installation is required for the packaged app |
 
 ## Security and privacy
@@ -381,6 +411,8 @@ LoopDNS does not include built-in telemetry. Network tests still send requests t
 - When you click **My provider**, external services receive the requests needed to identify your network and DNS resolver.
 - During blocking checks, the tested DNS server and Cloudflare and Google DNS receive queries for domains in the test list.
 - The operator of the DNS server you choose may be able to see the domain names you look up through that server.
+- The latency-under-load test exchanges data with speed.cloudflare.com and uses up to 600 MB.
+- **Update DNS list** downloads the catalog from public-dns.info.
 
 There are also limitations to keep in mind: the app is not signed with a Windows code-signing certificate; regular DNS is not encrypted; and a server without IPv6 does not replace your IPv6 DNS. See [SECURITY.md](SECURITY.md) for the full explanation of network requests, risks, and known limitations.
 
